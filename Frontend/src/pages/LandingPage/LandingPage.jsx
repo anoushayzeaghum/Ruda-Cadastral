@@ -80,7 +80,7 @@ const ARC_SERVER_LINKS = [
   },
   
   {
-    label: "ArcGIS Experience Portal",
+    label: "Geospatial Lense-Engineering",
     href: "https://arcgis-server.ruda.gov.pk/portal/apps/experiencebuilder/experience/?id=30b522c4d5f04a8093c3a8abac7119b2&draft=true",
   },
 ];
