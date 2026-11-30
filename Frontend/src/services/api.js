@@ -966,3 +966,30 @@ export const getExistingDrainsGeoJSON = async () => {
   const res = await API.get("/existing-drains/");
   return normalizeGeoJson(res);
 };
+
+///////////////////////////////////////////////////////
+//////////////// LAND OWNERSHIP API //////////////////
+///////////////////////////////////////////////////////
+
+// Keep authentication scoped to this protected endpoint; existing map APIs
+// retain their current behavior and VITE_API_BASE_URL configuration.
+export const getLandRecords = async ({ mauza_id, khasra_gid, signal }) => {
+  const token = localStorage.getItem("accessToken");
+  if (!token) {
+    const error = new Error("Please sign in to view ownership records.");
+    error.response = { status: 401 };
+    throw error;
+  }
+  const res = await API.get("/land-records/", {
+    params: { mauza_id, khasra_gid },
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
+  const data = extractPayload(res);
+  if (!data || String(data.mauza_id) !== String(mauza_id) ||
+      String(data.khasra_gid) !== String(khasra_gid) ||
+      typeof data.match_status !== "string" || !Array.isArray(data.owners)) {
+    throw new Error("Unexpected land-record response for the selected parcel.");
+  }
+  return data;
+};

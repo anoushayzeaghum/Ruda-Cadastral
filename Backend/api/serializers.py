@@ -1901,3 +1901,11 @@ class KlmToSaggianSerializer(GeoFeatureModelSerializer):
         )
 
         read_only_fields = ("gid",)
+
+
+# Only the fields required for parcel ownership display.
+class LandRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LandRecord
+        fields = ("mauza_id", "khasra_no", "ownership_id", "first_name", "last_name")
+        read_only_fields = fields
