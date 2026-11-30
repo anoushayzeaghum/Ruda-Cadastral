@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getLandRecords } from "../../services/api";
 import {
   MapPin,
   FileText,
@@ -262,6 +263,22 @@ export default function ParcelPanel({
           </>
         )}
 
+        {activeTab === "ownership" && (
+          <OwnershipDetails
+            key={JSON.stringify([
+              parcel?.properties?.mauza_id,
+              parcel?.properties?.gid ?? parcel?.id,
+              parcel?.properties?.join_shp,
+              parcel?.properties?._layerType,
+              verificationStatus,
+              boundaryStatus,
+            ])}
+            parcel={parcel}
+            verificationStatus={verificationStatus}
+            boundaryStatus={boundaryStatus}
+          />
+        )}
+
         {activeTab === "documents" && (
           <div className="bg-slate-50 border border-slate-200 rounded-xl divide-y">
             <DocumentLink name="Fard Document" />
@@ -315,5 +332,116 @@ function DocumentLink({ name }) {
 
       <Download size={16} className="text-slate-400" />
     </div>
+  );
+}
+
+
+// Mounted only while the Ownership tab is open. The parent key resets this
+// component on parcel changes, so old owners can never flash on a new parcel.
+function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
+  const props = parcel?.properties || {};
+  const mauzaId = String(props.mauza_id ?? "").trim();
+  const gid = String(props.gid ?? parcel?.id ?? "").trim();
+  const reference = String(props.join_shp ?? "").trim();
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  let unavailable = "";
+  if (!parcel || props._layerType !== "khasra") {
+    unavailable = "Select a Khasra polygon to view its ownership records.";
+  } else if (verificationStatus !== "verified" || boundaryStatus === "unverified" ||
+             props._verification_status !== "verified") {
+    unavailable = "Ownership lookup is available only for verified Khasra boundaries.";
+  } else if (!/^[1-9][0-9]*$/.test(mauzaId) || !/^[1-9][0-9]*$/.test(gid)) {
+    unavailable = "The selected Khasra is missing a valid Mauza ID or parcel GID.";
+  }
+
+  useEffect(() => {
+    if (unavailable) return;
+    const controller = new AbortController();
+    let current = true;
+    setResult(null);
+    setError("");
+    getLandRecords({ mauza_id: mauzaId, khasra_gid: gid, signal: controller.signal })
+      .then((data) => {
+        if (!current) return;
+        // The database is authoritative, but do not display ownership if the
+        // map reference and the database reference disagree.
+        if (reference && String(data.join_shp ?? "").trim() !== reference) {
+          setError("The map and database Khasra references differ. Reload the parcel layer and try again.");
+          return;
+        }
+        setResult(data);
+      })
+      .catch((err) => {
+        if (!current || controller.signal.aborted) return;
+        const status = err?.response?.status;
+        setError(status === 401 ? "Please sign in again to view ownership records."
+          : status === 403 ? "Your account is not authorized to view ownership records."
+          : status === 404 ? "The selected Khasra was not found in the ownership service, or the API is not installed."
+          : "Unable to load ownership records. Please try again.");
+      });
+    return () => { current = false; controller.abort(); };
+  }, [mauzaId, gid, reference, unavailable, attempt]);
+
+  const messages = {
+    unmatched: "Ownership records not matched. This Khasra remains visible on the map.",
+    invalid_reference: "This Khasra has a missing or zero reference and requires verification.",
+    no_land_records: "Land records have not been imported for this Mauza.",
+    ambiguous: "Ownership mapping requires verification. No owners are assigned automatically.",
+    incomplete_ownership: "Ownership identifiers or names require verification.",
+  };
+  const owners = result?.match_status === "exact_match" ? result.owners : [];
+
+  return (
+    <section className="space-y-3" aria-label="Land ownership records">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-[#0f3d2e]">Land Ownership Records</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <InfoBlock label="Mauza" value={props.mauza ?? props.mauza_name ?? "N/A"} />
+          <InfoBlock label="Mauza ID" value={mauzaId || "N/A"} />
+          <InfoBlock label="Khasra No. (join_shp)" value={result?.join_shp || reference || "N/A"} />
+          <InfoBlock label="Parcel ID" value={gid || "N/A"} />
+        </div>
+      </div>
+      {unavailable ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" role="status">{unavailable}</p>
+      ) : error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800" role="alert">
+          <p>{error}</p>
+          <button type="button" className="mt-2 rounded-md border border-red-300 px-3 py-1 font-semibold" onClick={() => { setError(""); setResult(null); setAttempt(n => n + 1); }}>Retry</button>
+        </div>
+      ) : !result ? (
+        <p className="p-3 text-xs text-slate-600" role="status">Loading ownership records…</p>
+      ) : result.match_status !== "exact_match" ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">{messages[result.match_status] || "Ownership status requires verification."}</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between text-xs text-slate-600">
+            <span>Exact reference match</span>
+            <strong className="text-green-700">{owners.length} ownership entries</strong>
+          </div>
+          {owners.length ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 text-slate-700">
+                  <tr><th scope="col" className="p-2">Ownership ID</th><th scope="col" className="p-2">First Name</th><th scope="col" className="p-2">Last Name</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {owners.map(owner => (
+                    <tr key={owner.ownership_id} className="hover:bg-slate-50 align-top">
+                      <td className="p-2 font-medium text-[#0f3d2e] break-words">{owner.ownership_id}</td>
+                      <td className="p-2 break-words">{owner.first_name || "—"}</td>
+                      <td className="p-2 break-words">{owner.last_name || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
+          <p className="text-[11px] text-slate-500">IDs represent distinct name combinations in the source records, not independently verified personal identities.</p>
+        </>
+      )}
+    </section>
   );
 }
