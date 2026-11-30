@@ -2801,3 +2801,31 @@ class KlmToSaggian(models.Model):
         managed = False
         db_table = "klm_to_saggian"
 
+
+
+# --------------------------------------------------------
+# Land Record (existing PostgreSQL table; read-only API)
+# --------------------------------------------------------
+class LandRecord(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    district_name = models.TextField(null=True, blank=True)
+    tehsil_name = models.TextField(null=True, blank=True)
+    qanoon_goi_name = models.TextField(null=True, blank=True)
+    patwar_circle_name = models.TextField(null=True, blank=True)
+    mauza_name = models.TextField(null=True, blank=True)
+    khewat_no = models.TextField(null=True, blank=True)
+    khasra_no = models.TextField(null=True, blank=True)
+    muraba_no = models.TextField(null=True, blank=True)
+    first_name = models.TextField(null=True, blank=True)
+    last_name = models.TextField(null=True, blank=True)
+    nic = models.TextField(null=True, blank=True)
+    mobile_no = models.TextField(db_column="mobileNo", null=True, blank=True)
+    person_area = models.DecimalField(max_digits=30, decimal_places=10, null=True, blank=True)
+    mauza_id = models.BigIntegerField(db_column="MauzaId", null=True, blank=True)
+    khewat_id = models.BigIntegerField(db_column="KhewatId", null=True, blank=True)
+    khasra_id = models.BigIntegerField(db_column="KhasraId", null=True, blank=True)
+    ownership_id = models.TextField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "land_record"
