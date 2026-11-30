@@ -79,6 +79,10 @@ const ARC_SERVER_LINKS = [
     href: "https://arcgis-server.ruda.gov.pk/portal/apps/experiencebuilder/experience/?id=0870b7ff6b5e4f8b981c576f36047344&draft=true#data_s=id%3Awidget_89_output_14545088097658998%3A35",
   },
   
+  {
+    label: "ArcGIS Experience Portal",
+    href: "https://arcgis-server.ruda.gov.pk/portal/apps/experiencebuilder/experience/?id=30b522c4d5f04a8093c3a8abac7119b2&draft=true",
+  },
 ];
 
 const STAT_GROUPS = [
