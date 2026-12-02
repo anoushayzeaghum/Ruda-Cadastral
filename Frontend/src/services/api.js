@@ -991,5 +991,19 @@ export const getLandRecords = async ({ mauza_id, khasra_gid, signal }) => {
       typeof data.match_status !== "string" || !Array.isArray(data.owners)) {
     throw new Error("Unexpected land-record response for the selected parcel.");
   }
-  return data;
+  // Preserve every returned ownership row, including repeated ownership IDs
+  // with different Khewat or area values. Never unmask server-protected fields.
+  if (data.owners.some(owner => !owner || typeof owner !== "object" || Array.isArray(owner))) {
+    throw new Error("Invalid ownership records returned by the server.");
+  }
+  return {
+    ...data,
+    owners: data.owners.map(owner => ({
+      ...owner,
+      khewat_no: owner.khewat_no ?? null,
+      person_area: owner.person_area ?? null,
+      mobileNo: owner.mobileNo ?? null,
+      nic: owner.nic ?? null,
+    })),
+  };
 };

@@ -336,6 +336,28 @@ function DocumentLink({ name }) {
 }
 
 
+// Format only the CNIC supplied by the server; never unmask or infer digits.
+const formatCNIC = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "N/A";
+  if (/[*Xx•]/.test(raw)) return raw;
+
+  let digits = raw;
+  let possiblyRounded = false;
+  const scientific = raw.match(/^(\d+)(?:\.(\d+))?e\+?(\d+)$/i);
+  if (scientific) {
+    const number = Number(raw);
+    if (!Number.isSafeInteger(number) || number < 0) return raw;
+    digits = String(number);
+    possiblyRounded = (scientific[1] + (scientific[2] || "")).length < 13;
+  } else {
+    digits = raw.replace(/[\s-]/g, "");
+  }
+  if (!/^\d{13}$/.test(digits)) return raw;
+  const formatted = `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+  return possiblyRounded ? `${formatted} (verify digits)` : formatted;
+};
+
 // Mounted only while the Ownership tab is open. The parent key resets this
 // component on parcel changes, so old owners can never flash on a new parcel.
 function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
@@ -392,6 +414,11 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
     incomplete_ownership: "Ownership identifiers or names require verification.",
   };
   const owners = result?.match_status === "exact_match" ? result.owners : [];
+  const displayValue = (value) => String(value ?? "").trim() || "N/A";
+  const ownerName = (owner) => displayValue(
+    [owner.first_name, owner.last_name]
+      .map(value => String(value ?? "").trim()).filter(Boolean).join(" ")
+  );
 
   return (
     <section className="space-y-3" aria-label="Land ownership records">
@@ -417,28 +444,36 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">{messages[result.match_status] || "Ownership status requires verification."}</p>
       ) : (
         <>
-          <div className="flex items-center justify-between text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <span>Exact reference match</span>
-            <strong className="text-green-700">{owners.length} ownership entries</strong>
+            <strong className="text-green-700">{result.owner_count ?? owners.length} ownership IDs · {owners.length} records</strong>
           </div>
           {owners.length ? (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs">
+            <div className="max-w-full overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table, scroll horizontally to see all columns">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700">
-                  <tr><th scope="col" className="p-2">Ownership ID</th><th scope="col" className="p-2">First Name</th><th scope="col" className="p-2">Last Name</th></tr>
+                  <tr>
+                    {["Ownership ID", "Owner Name", "Khewat No.", "Person Area", "Mobile No.", "CNIC No."].map(label => (
+                      <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>
+                    ))}
+                  </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {owners.map(owner => (
-                    <tr key={owner.ownership_id} className="hover:bg-slate-50 align-top">
-                      <td className="p-2 font-medium text-[#0f3d2e] break-words">{owner.ownership_id}</td>
-                      <td className="p-2 break-words">{owner.first_name || "—"}</td>
-                      <td className="p-2 break-words">{owner.last_name || "—"}</td>
+                  {owners.map((owner, index) => (
+                    <tr key={`${owner.ownership_id}-${index}`} className="hover:bg-slate-50 align-top">
+                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap">{displayValue(owner.ownership_id)}</td>
+                      <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.khewat_no)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.person_area)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.mobileNo)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{formatCNIC(owner.nic)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
+          <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns. Mobile and CNIC visibility is controlled by the server. CNICs marked “verify digits” may have been rounded in the source data.</p>
           <p className="text-[11px] text-slate-500">IDs represent distinct name combinations in the source records, not independently verified personal identities.</p>
         </>
       )}
