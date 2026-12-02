@@ -1,7 +1,8 @@
 import logging
 
 from django.db import DatabaseError
-from django.db.models.functions import Trim
+from django.db.models import TextField
+from django.db.models.functions import Cast, Trim
 from rest_framework import status, viewsets
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -83,10 +84,27 @@ class ListLandRecordView(viewsets.ViewSet):
                 data["match_status"] = "ambiguous"
                 return self.respond("Ownership mapping requires verification.", data)
 
-            rows = matches.order_by("id").values(
-                "ownership_id", "first_name", "last_name"
-            )
-            owners = {}
+            # Preserve separate Khewat/area entries for the same ownership ID.
+            # Read area as text to avoid rounding or changing the source units.
+            rows = matches.annotate(area_text=Cast("person_area", TextField())).order_by("id").values(
+                "ownership_id", "first_name", "last_name", "khewat_no", "area_text",
+                "mobile_no", "nic"
+            ).iterator(chunk_size=1000)
+            names = {}
+            owners = []
+            seen = set()
+            # Existing verified admins can view ownership; only actual Django
+            # superusers receive unmasked identity/contact details.
+            full_identity = bool(request.user.is_superuser)
+
+            def protected(value):
+                if value is None or not str(value).strip():
+                    return None
+                value = str(value).strip()
+                if full_identity:
+                    return value
+                return "****" + value[-4:] if len(value) > 4 else "****"
+
             for row in rows:
                 owner_id = (row["ownership_id"] or "").strip()
                 first = (row["first_name"] or "").strip()
@@ -94,21 +112,30 @@ class ListLandRecordView(viewsets.ViewSet):
                 if not owner_id or not (first or last):
                     data["match_status"] = "incomplete_ownership"
                     return self.respond("Ownership identifiers or names require verification.", data)
-                if owner_id in owners and (owners[owner_id]["first_name"], owners[owner_id]["last_name"]) != (first, last):
+                if owner_id in names and names[owner_id] != (first, last):
                     data["match_status"] = "ambiguous"
                     return self.respond("Conflicting ownership names require verification.", data)
-                owners[owner_id] = {"mauza_id": mauza_id, "khasra_no": ref,
-                                    "ownership_id": owner_id, "first_name": first, "last_name": last}
+                names[owner_id] = (first, last)
+                owner = {"mauza_id": mauza_id, "khasra_no": ref,
+                         "ownership_id": owner_id, "first_name": first, "last_name": last,
+                         "khewat_no": row["khewat_no"], "person_area": row["area_text"],
+                         "mobile_no": protected(row["mobile_no"]), "nic": protected(row["nic"])}
+                # Deduplicate identical displayed records only. Never add or sum areas.
+                key = tuple(owner.values())
+                if key not in seen:
+                    seen.add(key)
+                    owners.append(owner)
 
             def sequence(owner):
                 suffix = owner["ownership_id"].rsplit("/", 1)[-1]
                 return (int(suffix) if suffix.isascii() and suffix.isdecimal() and len(suffix) < 19 else 9223372036854775807,
                         owner["ownership_id"])
 
-            data["owners"] = self.serializer_class(sorted(owners.values(), key=sequence), many=True).data
-            data["owner_count"] = len(owners)
+            data["owners"] = self.serializer_class(sorted(owners, key=sequence), many=True).data
+            data["owner_count"] = len(names)
+            data["record_count"] = len(owners)
             data["match_status"] = "exact_match"
-            return self.respond("Exact reference match; ownership names retrieved.", data)
+            return self.respond("Exact reference match; ownership details retrieved.", data)
         except DatabaseError:
             logger.exception("Land record lookup failed")
             return self.respond("Land record lookup failed.", {}, status.HTTP_500_INTERNAL_SERVER_ERROR)

@@ -1905,7 +1905,14 @@ class KlmToSaggianSerializer(GeoFeatureModelSerializer):
 
 # Only the fields required for parcel ownership display.
 class LandRecordSerializer(serializers.ModelSerializer):
+    # Preserve source area formatting; mobileNo is the public response key.
+    person_area = serializers.CharField(read_only=True, allow_null=True)
+    mobileNo = serializers.CharField(source="mobile_no", read_only=True, allow_null=True)
+
     class Meta:
         model = LandRecord
-        fields = ("mauza_id", "khasra_no", "ownership_id", "first_name", "last_name")
+        fields = (
+            "mauza_id", "khasra_no", "ownership_id", "first_name", "last_name",
+            "khewat_no", "person_area", "mobileNo", "nic",
+        )
         read_only_fields = fields
