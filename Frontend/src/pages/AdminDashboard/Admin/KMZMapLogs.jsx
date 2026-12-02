@@ -25,14 +25,17 @@ const formatDateTime = (value) => {
   if (!value) return { date: "-", time: "-" };
 
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { date: "-", time: "-" };
 
   return {
     date: date.toLocaleDateString("en-GB", {
+      timeZone: "Asia/Karachi",
       day: "2-digit",
       month: "short",
       year: "numeric",
     }),
     time: date.toLocaleTimeString([], {
+      timeZone: "Asia/Karachi",
       hour: "2-digit",
       minute: "2-digit",
     }),
@@ -45,11 +48,11 @@ const toDateInputValue = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
 
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  const part = (type) => parts.find((p) => p.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
 };
 
 const normalizeLog = (item) => {
@@ -96,7 +99,9 @@ const normalizeLog = (item) => {
 // KMZ must never fetch/expand it in Chrome memory or open it as a browser tab.
 const storedFileActionUrl = (item, action) => {
   if (item?.id == null || !/^\d+$/.test(String(item.id))) return null;
-  const sourceUrl = item.report_url || item.file_url;
+  const sourceUrl = action === "download-kmz"
+    ? item.file_url || item.report_url
+    : item.report_url || item.file_url;
   if (!sourceUrl) return null;
   try {
     const origin = new URL(sourceUrl, window.location.href).origin;
@@ -127,10 +132,14 @@ export default function KMZLogs() {
   const [error, setError] = useState("");
 
   const [query, setQuery] = useState("");
-  const [date, setDate] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const filterError = dateFrom && dateTo && dateFrom > dateTo
+    ? "The From date cannot be later than the To date." : "";
+  const exporting = false; // Browser manages the server-side download.
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportError, setExportError] = useState("");
 
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [appliedDate, setAppliedDate] = useState("");
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
@@ -141,12 +150,18 @@ export default function KMZLogs() {
     getKmzPrintLogs()
       .then((data) => {
         if (mounted) {
-          setLogs((Array.isArray(data) ? data : []).map(normalizeLog));
+          const payload = data?.data ?? data;
+          const rows = Array.isArray(payload) ? payload : payload?.results;
+          if (!Array.isArray(rows)) throw new Error("Unexpected KMZ log response format.");
+          if (!Array.isArray(payload) && (payload.next || Number(payload.count) > rows.length)) {
+            throw new Error("The API returned only one page of logs. The log service must retrieve all pages before date filtering and export.");
+          }
+          setLogs(rows.map(normalizeLog));
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (mounted) {
-          setError("KMZ print logs could not be loaded.");
+          setError(err?.message || "KMZ print logs could not be loaded.");
         }
       })
       .finally(() => {
@@ -161,7 +176,8 @@ export default function KMZLogs() {
   }, []);
 
   const filteredLogs = useMemo(() => {
-    const normalizedQuery = appliedQuery.trim().toLowerCase();
+    if (filterError) return [];
+    const normalizedQuery = query.trim().toLowerCase();
 
     return logs.filter((item) => {
       const fileName = String(item.fileName || "").toLowerCase();
@@ -172,11 +188,13 @@ export default function KMZLogs() {
         fileName.includes(normalizedQuery) ||
         title.includes(normalizedQuery);
 
-      const matchesDate = !appliedDate || item.logDateValue === appliedDate;
+      const matchesDate =
+        (!dateFrom || (item.logDateValue && item.logDateValue >= dateFrom)) &&
+        (!dateTo || (item.logDateValue && item.logDateValue <= dateTo));
 
       return matchesQuery && matchesDate;
     });
-  }, [logs, appliedQuery, appliedDate]);
+  }, [logs, query, dateFrom, dateTo, filterError]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -187,17 +205,56 @@ export default function KMZLogs() {
   );
 
   const runSearch = () => {
-    setAppliedQuery(query);
-    setAppliedDate(date);
+    setExportError("");
+    setExportProgress("");
     setPage(1);
   };
 
   const resetFilters = () => {
     setQuery("");
-    setDate("");
-    setAppliedQuery("");
-    setAppliedDate("");
+    setDateFrom("");
+    setDateTo("");
+    runSearch();
+  };
+
+  useEffect(() => {
     setPage(1);
+    setExportError("");
+    setExportProgress("");
+  }, [query, dateFrom, dateTo]);
+
+  const exportKmzZip = () => {
+    if (exporting || loading || error || filterError || !filteredLogs.length) return;
+    setExportError("");
+    setExportProgress("");
+    try {
+      // Optional explicit API base for deployments whose media URLs use a different host.
+      // Example: http://localhost:8100/api or https://your-domain/api
+      const configuredBase = import.meta.env.VITE_KMZ_API_BASE_URL?.trim();
+      const sample = logs.find((item) => item.file_url || item.report_url);
+      const existingAction = sample && storedFileActionUrl(sample, "download-kmz");
+      if (!configuredBase && !existingAction) {
+        throw new Error("API URL unavailable. Set VITE_KMZ_API_BASE_URL in your frontend .env.");
+      }
+      const base = configuredBase
+        ? configuredBase.replace(/\/+$/, "")
+        : `${new URL(existingAction).origin}/api`;
+      const url = new URL(`${base}/kmz-print-logs/export-zip/`, window.location.origin);
+      if (dateFrom) url.searchParams.set("date_from", dateFrom);
+      if (dateTo) url.searchParams.set("date_to", dateTo);
+      if (query.trim()) url.searchParams.set("search", query.trim());
+      // Ordinary browser navigation: no cross-origin fetch, Blob, or JSZip.
+      // A new tab leaves the admin screen intact if Django returns an error.
+      const link = document.createElement("a");
+      link.href = url.toString();
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); }
+      setExportProgress("ZIP download requested. Check browser downloads; server errors appear in the opened tab.");
+    } catch (err) {
+      setExportError(err?.message || "KMZ export could not be requested.");
+    }
   };
 
   const handleSearchKeyDown = (event) => {
@@ -236,7 +293,7 @@ export default function KMZLogs() {
           </div>
 
           <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_230px_auto_auto]">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_190px_190px_auto_auto]">
               <div className="relative">
                 <Search
                   size={18}
@@ -245,6 +302,7 @@ export default function KMZLogs() {
 
                 <input
                   value={query}
+                  disabled={exporting}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={handleSearchKeyDown}
                   placeholder="Search by map title or KMZ file name..."
@@ -252,16 +310,28 @@ export default function KMZLogs() {
                 />
               </div>
 
-              <label className="relative flex h-11 items-center rounded-lg border border-slate-200 bg-white px-3">
-                <CalendarDays
-                  size={17}
-                  className="mr-2.5 shrink-0 text-slate-500"
-                />
-
+              <label className="flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
+                <CalendarDays size={17} className="shrink-0 text-slate-500" />
+                <span className="shrink-0 text-xs font-semibold text-slate-600">From</span>
                 <input
                   type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
+                  aria-label="From date"
+                  value={dateFrom}
+                  disabled={exporting}
+                  onChange={(event) => setDateFrom(event.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-slate-700 outline-none"
+                />
+              </label>
+
+              <label className="flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
+                <CalendarDays size={17} className="shrink-0 text-slate-500" />
+                <span className="shrink-0 text-xs font-semibold text-slate-600">To</span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={dateTo}
+                  disabled={exporting}
+                  onChange={(event) => setDateTo(event.target.value)}
                   className="min-w-0 flex-1 bg-transparent text-sm text-slate-700 outline-none"
                 />
               </label>
@@ -269,6 +339,7 @@ export default function KMZLogs() {
               <button
                 type="button"
                 onClick={runSearch}
+                disabled={exporting || Boolean(filterError)}
                 className="h-11 rounded-lg bg-[#0f4d39] px-6 text-sm font-semibold text-white transition hover:bg-[#123f32]"
               >
                 Search
@@ -277,12 +348,14 @@ export default function KMZLogs() {
               <button
                 type="button"
                 onClick={resetFilters}
+                disabled={exporting}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 <RotateCcw size={15} />
                 Reset
               </button>
             </div>
+            {filterError && <p role="alert" className="mt-2 text-sm text-red-600">{filterError}</p>}
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -294,13 +367,20 @@ export default function KMZLogs() {
 
               <button
                 type="button"
-                className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:self-auto"
+                onClick={exportKmzZip}
+                disabled={exporting || loading || Boolean(error) || Boolean(filterError) || filteredLogs.length === 0}
+                className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
               >
                 <Download size={16} />
-                Export
+                {exporting ? 'Exporting...' : 'Export KMZ ZIP'}
               </button>
             </div>
 
+            {(exportError || exportProgress) && (
+              <div aria-live="polite" className={`border-b px-4 py-2 text-sm ${exportError ? 'border-red-100 text-red-600' : 'border-slate-100 text-slate-600'}`}>
+                {exportError || exportProgress}
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
                 <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
