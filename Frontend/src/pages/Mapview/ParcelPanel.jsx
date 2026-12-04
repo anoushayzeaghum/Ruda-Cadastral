@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getLandRecords } from "../../services/api";
 import {
   MapPin,
@@ -35,13 +35,75 @@ const getActualKhasraNumber = (properties = {}) => {
   );
 };
 
+// Names can be stored under different keys in the selected Mauza, polygon,
+// and land-record response. Never invent a Mauza name from its numeric ID.
+const firstMauzaName = (...sources) => {
+  // Do not treat a generic `name` in an ownership row as the Mauza name;
+  // it could be the owner's name.
+  const keys = ["mauza_name", "mauza", "Mauza", "mauzaName", "MauzaName", "moza", "mouza"];
+  for (const source of sources) {
+    if (!source || typeof source !== "object" || Array.isArray(source)) continue;
+    for (const key of keys) {
+      const value = source[key];
+      if (typeof value !== "string") continue;
+      const name = value.trim();
+      if (name && !/^(?:n\/?a|none|null|undefined|unknown|verified|\(verified\))$/i.test(name) && !/^\d+$/.test(name)) {
+        return name;
+      }
+    }
+  }
+  return "";
+};
+
+const findSelectedMauzaName = (options, parcelProperties = {}) => {
+  const candidates = Array.isArray(options) ? options : options ? [options] : [];
+  const mauzaId = String(parcelProperties.mauza_id ?? "").trim();
+  const selectionKey = String(parcelProperties._mauza_selection_key ?? "").trim();
+  const matches = (mauza) => {
+    if (selectionKey && String(mauza?._selectionKey ?? "").trim() === selectionKey) return true;
+    if (!mauzaId) return false;
+    return [mauza?.mauza_id, mauza?.id, mauza?.gid, mauza?._verifiedMauzaId, mauza?._unverifiedMauzaId]
+      .some((id) => id !== undefined && id !== null && String(id).trim() === mauzaId);
+  };
+  const selected = candidates.find(matches);
+  // A selected Mauza option can legitimately use `name`; only this
+  // known Mauza context may use the generic key.
+  return selected ? firstMauzaName(selected, { mauza_name: selected.name }) : "";
+};
+
 export default function ParcelPanel({
   parcel = null,
   isOpen = false,
   onClose = () => {},
   boundaryStatus = "verified",
+  selectedMauzas = [],
 }) {
   const [activeTab, setActiveTab] = useState("parcelInfo");
+  const [isExportingCSV, setIsExportingCSV] = useState(false);
+  const [csvExportMessage, setCsvExportMessage] = useState("");
+  const [csvExportFailed, setCsvExportFailed] = useState(false);
+  const csvRequestRef = useRef(null);
+
+  // The CSV button is independent of the Ownership tab. It always fetches
+  // fresh, authenticated records for the currently selected Khasra.
+  const ownershipProps = parcel?.properties || {};
+  const ownershipMauzaId = String(ownershipProps.mauza_id ?? "").trim();
+  const ownershipGid = String(ownershipProps.gid ?? parcel?.id ?? "").trim();
+  const ownershipReference = String(ownershipProps.join_shp ?? "").trim();
+  // The selected Mauza's name lives in MapPage's subheader filter options.
+  // Match by ID (not the first selected name) when multiple Mauzas are active.
+  const selectedMauzaName = findSelectedMauzaName(selectedMauzas, ownershipProps);
+  const ownershipSelectionKey = JSON.stringify([
+    ownershipMauzaId,
+    ownershipGid,
+    ownershipReference,
+    ownershipProps._layerType,
+    ownershipProps._verification_status,
+    boundaryStatus,
+    isOpen,
+  ]);
+  const currentOwnershipSelection = useRef(ownershipSelectionKey);
+  currentOwnershipSelection.current = ownershipSelectionKey;
 
   const areaAcres =
     typeof parcel?.properties?._area_acres === "number"
@@ -55,6 +117,85 @@ export default function ParcelPanel({
     parcel?.properties?._verification_status ??
     (boundaryStatus === "unverified" ? "unverified" : "verified");
   const isFieldVerified = verificationStatus === "verified";
+  const canExportOwnershipCSV =
+    isOpen &&
+    ownershipProps._layerType === "khasra" &&
+    verificationStatus === "verified" &&
+    boundaryStatus !== "unverified" &&
+    ownershipProps._verification_status === "verified" &&
+    /^[1-9][0-9]*$/.test(ownershipMauzaId) &&
+    /^[1-9][0-9]*$/.test(ownershipGid);
+
+  useEffect(() => {
+    // Cancel any outstanding export whenever the selected parcel changes
+    // or the panel closes, preventing a stale parcel from being exported.
+    csvRequestRef.current?.abort();
+    csvRequestRef.current = null;
+    setIsExportingCSV(false);
+    setCsvExportMessage("");
+    setCsvExportFailed(false);
+    return () => csvRequestRef.current?.abort();
+  }, [ownershipSelectionKey]);
+
+  const handleOwnershipCSVExport = async () => {
+    if (!canExportOwnershipCSV || isExportingCSV) return;
+
+    const controller = new AbortController();
+    csvRequestRef.current?.abort();
+    csvRequestRef.current = controller;
+    const requestedSelection = ownershipSelectionKey;
+    setIsExportingCSV(true);
+    setCsvExportFailed(false);
+    setCsvExportMessage("");
+
+    try {
+      const result = await getLandRecords({
+        mauza_id: ownershipMauzaId,
+        khasra_gid: ownershipGid,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || currentOwnershipSelection.current !== requestedSelection) return;
+
+      if (result.match_status !== "exact_match") {
+        throw new Error("This Khasra does not have a verified ownership match to export.");
+      }
+      // Apply the same map/database reference guard as the Ownership tab.
+      if (ownershipReference && String(result.join_shp ?? "").trim() !== ownershipReference) {
+        throw new Error("The map and database Khasra references differ. Reload the parcel layer and try again.");
+      }
+      if (!result.owners.length) {
+        throw new Error("No ownership records are available for this Khasra.");
+      }
+
+      const csv = buildOwnershipCSV(result, {
+        // Prefer real names in the API, then the selected Mauza in the map
+        // filter, then any name present on the clicked polygon.
+        mauzaName: selectedMauzaName,
+        parcelProperties: ownershipProps,
+        mauzaId: ownershipMauzaId,
+        khasraGid: ownershipGid,
+        joinShp: ownershipReference,
+      });
+      const safeReference = filenameSafePart(result.join_shp || ownershipReference || ownershipGid);
+      downloadOwnershipCSV(csv, `Khasra_${safeReference}_Mauza_${filenameSafePart(ownershipMauzaId)}_Ownership.csv`);
+      setCsvExportMessage(`Downloaded ${result.owners.length} ownership record${result.owners.length === 1 ? "" : "s"} as CSV.`);
+    } catch (error) {
+      if (controller.signal.aborted || currentOwnershipSelection.current !== requestedSelection) return;
+      const status = error?.response?.status;
+      setCsvExportFailed(true);
+      setCsvExportMessage(
+        status === 401 ? "Please sign in again to export ownership records."
+        : status === 403 ? "You are not authorized to export ownership records."
+        : status === 404 ? "Ownership records could not be found for this Khasra."
+        : error?.message || "CSV export failed. Please try again."
+      );
+    } finally {
+      if (csvRequestRef.current === controller) {
+        csvRequestRef.current = null;
+        if (currentOwnershipSelection.current === requestedSelection) setIsExportingCSV(false);
+      }
+    }
+  };
 
   const formatLandType = (type) => {
     if (type === "MU") return "Murabba Bandi";
@@ -121,6 +262,17 @@ export default function ParcelPanel({
             </button>
             <button
               type="button"
+              onClick={handleOwnershipCSVExport}
+              disabled={!canExportOwnershipCSV || isExportingCSV}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/25 bg-white/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Download selected Khasra ownership records as CSV"
+              title={canExportOwnershipCSV ? "Export all ownership records and API fields for this Khasra" : "Select a verified Khasra to export ownership records"}
+            >
+              <Download size={15} />
+              <span>{isExportingCSV ? "CSV…" : "CSV"}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onClose()}
               className="rounded-lg p-1.5 text-white transition hover:bg-white/10"
               aria-label="Close parcel panel"
@@ -130,6 +282,14 @@ export default function ParcelPanel({
           </div>
         </div>
 
+        {csvExportMessage && (
+          <p
+            role={csvExportFailed ? "alert" : "status"}
+            className={`px-3 pt-2 text-xs ${csvExportFailed ? "text-red-700" : "text-green-700"}`}
+          >
+            {csvExportMessage}
+          </p>
+        )}
         <div className="flex gap-1 sm:gap-2 px-3 sm:px-4 pt-2 sm:pt-3 pb-2 sm:pb-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabButton
             label="Parcel Info"
@@ -358,6 +518,77 @@ const formatCNIC = (value) => {
   return possiblyRounded ? `${formatted} (verify digits)` : formatted;
 };
 
+// Export the six visible ownership columns first, followed by parcel metadata
+// and every additional field returned in any owner row by the API. This does
+// not invent or fetch fields that the authorized backend chose not to return.
+const buildOwnershipCSV = (result, { mauzaName, parcelProperties = {}, mauzaId, khasraGid, joinShp }) => {
+  const owners = result.owners;
+  const shownKeys = new Set(["khasra_no", "khewat_no", "person_area", "mobileNo", "nic"]);
+  const shownResponseKeys = new Set(["owners", "mauza_id", "khasra_gid", "join_shp", "match_status"]);
+  // Counts are useful for UI diagnostics but were explicitly excluded from CSV.
+  const isCountKey = (key) => ["ownercount", "recordcount"].includes(
+    String(key).replace(/[_\s-]/g, "").toLowerCase(),
+  );
+  const otherResponseKeys = Object.keys(result).filter((key) =>
+    !shownResponseKeys.has(key) && !isCountKey(key),
+  );
+  const firstPopulated = (...values) => values.find(
+    (value) => value !== null && value !== undefined && String(value).trim() !== "",
+  );
+  const otherKeys = [...new Set(owners.flatMap((owner) => Object.keys(owner)))].filter(
+    (key) => !shownKeys.has(key) && !isCountKey(key),
+  );
+  const csvMauzaName = (owner) =>
+    firstMauzaName(owner, result, { mauza_name: mauzaName }, parcelProperties) || "N/A";
+  const columns = [
+    ["Khasra No.", (owner) => firstPopulated(owner.khasra_no, result.khasra_no, result.join_shp, joinShp)],
+    ["Khewat No.", (owner) => owner.khewat_no],
+    ["Owner Name", (owner) => [owner.first_name, owner.last_name].filter((value) => value != null && String(value).trim()).join(" ")],
+    ["Person Area", (owner) => owner.person_area],
+    ["Mobile No.", (owner) => owner.mobileNo],
+    ["CNIC No.", (owner) => owner.nic == null || owner.nic === "" ? "" : formatCNIC(owner.nic)],
+    ["Mauza", csvMauzaName],
+    ["Mauza ID", () => mauzaId],
+    ["Khasra GID", () => khasraGid],
+    ["join_shp", () => result.join_shp ?? joinShp],
+    ["Match Status", () => result.match_status],
+    ["CNIC Source Value", (owner) => owner.nic],
+    ...otherKeys.map((key) => [key, (owner) => owner[key]]),
+    ...otherResponseKeys.map((key) => [`API ${key}`, () => result[key]]),
+  ];
+  const toCsvCell = (value) => {
+    const text = value === undefined || value === null ? ""
+      : typeof value === "object" ? JSON.stringify(value) : String(value);
+    // Prevent spreadsheet formula injection in untrusted API text values.
+    const safeText = /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
+  return [
+    columns.map(([name]) => toCsvCell(name)).join(","),
+    ...owners.map((owner) => columns.map(([, read]) => toCsvCell(read(owner))).join(",")),
+  ].join("\r\n") + "\r\n";
+};
+
+const filenameSafePart = (value) =>
+  String(value ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "unknown";
+
+const downloadOwnershipCSV = (csv, filename) => {
+  // UTF-8 BOM helps Excel display Urdu/Unicode names correctly.
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+};
+
 // Mounted only while the Ownership tab is open. The parent key resets this
 // component on parcel changes, so old owners can never flash on a new parcel.
 function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
@@ -419,6 +650,13 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
     [owner.first_name, owner.last_name]
       .map(value => String(value ?? "").trim()).filter(Boolean).join(" ")
   );
+  // Prefer the ownership record's actual khasra_no. Some API versions do
+  // not return it per owner, so use the verified parcel join_shp instead.
+  // This table only renders when match_status === "exact_match".
+  const ownerKhasraNumber = (owner) => displayValue(
+    [owner.khasra_no, result?.khasra_no, result?.join_shp, reference]
+      .find(value => value !== undefined && value !== null && String(value).trim() !== "")
+  );
 
   return (
     <section className="space-y-3" aria-label="Land ownership records">
@@ -453,7 +691,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
               <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
-                    {["Ownership ID", "Owner Name", "Khewat No.", "Person Area", "Mobile No.", "CNIC No."].map(label => (
+                    {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "Mobile No.", "CNIC No."].map(label => (
                       <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>
                     ))}
                   </tr>
@@ -461,9 +699,9 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
                 <tbody className="divide-y divide-slate-200">
                   {owners.map((owner, index) => (
                     <tr key={`${owner.ownership_id}-${index}`} className="hover:bg-slate-50 align-top">
-                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap">{displayValue(owner.ownership_id)}</td>
-                      <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
+                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap">{ownerKhasraNumber(owner)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.khewat_no)}</td>
+                      <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.person_area)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.mobileNo)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatCNIC(owner.nic)}</td>
@@ -473,8 +711,8 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
               </table>
             </div>
           ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
-          <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns. Mobile and CNIC visibility is controlled by the server. CNICs marked “verify digits” may have been rounded in the source data.</p>
-          <p className="text-[11px] text-slate-500">IDs represent distinct name combinations in the source records, not independently verified personal identities.</p>
+          <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns</p>
+          <p className="text-[11px] text-slate-500">Owner names are reported by the land-record service and are not independently verified identities.</p>
         </>
       )}
     </section>
