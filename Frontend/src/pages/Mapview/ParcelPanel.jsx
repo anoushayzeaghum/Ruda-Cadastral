@@ -419,6 +419,13 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
     [owner.first_name, owner.last_name]
       .map(value => String(value ?? "").trim()).filter(Boolean).join(" ")
   );
+  // Prefer the ownership record's actual khasra_no. Some API versions do
+  // not return it per owner, so use the verified parcel join_shp instead.
+  // This table only renders when match_status === "exact_match".
+  const ownerKhasraNumber = (owner) => displayValue(
+    [owner.khasra_no, result?.khasra_no, result?.join_shp, reference]
+      .find(value => value !== undefined && value !== null && String(value).trim() !== "")
+  );
 
   return (
     <section className="space-y-3" aria-label="Land ownership records">
@@ -453,7 +460,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
               <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
-                    {["Ownership ID", "Owner Name", "Khewat No.", "Person Area", "Mobile No.", "CNIC No."].map(label => (
+                    {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "Mobile No.", "CNIC No."].map(label => (
                       <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>
                     ))}
                   </tr>
@@ -461,9 +468,9 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
                 <tbody className="divide-y divide-slate-200">
                   {owners.map((owner, index) => (
                     <tr key={`${owner.ownership_id}-${index}`} className="hover:bg-slate-50 align-top">
-                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap">{displayValue(owner.ownership_id)}</td>
-                      <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
+                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap">{ownerKhasraNumber(owner)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.khewat_no)}</td>
+                      <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.person_area)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.mobileNo)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatCNIC(owner.nic)}</td>
@@ -474,7 +481,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
             </div>
           ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
           <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns. Mobile and CNIC visibility is controlled by the server. CNICs marked “verify digits” may have been rounded in the source data.</p>
-          <p className="text-[11px] text-slate-500">IDs represent distinct name combinations in the source records, not independently verified personal identities.</p>
+          <p className="text-[11px] text-slate-500">Owner names are reported by the land-record service and are not independently verified identities.</p>
         </>
       )}
     </section>
