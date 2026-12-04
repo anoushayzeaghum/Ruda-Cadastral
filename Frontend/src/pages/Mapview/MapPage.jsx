@@ -962,6 +962,7 @@ export default function MapPage() {
             isOpen={parcelPanelOpen}
             onClose={handleParcelPanelClose}
             boundaryStatus={boundaryStatus}
+            selectedMauzas={activeSelectedMauzaDetails}
           />
         )}
 
