@@ -2,7 +2,7 @@ import { setBasemapMauzaPlaceFilter } from "./LayerManager/_basemapPlaceLabelFil
 import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { LAYER_PANEL_SCROLL } from "./_layerScroll";
-import { AlignJustify, CaseSensitive, ChevronDown, ChevronRight, Grid3X3 } from "lucide-react";
+import { AlignJustify, CaseSensitive, ChevronDown, ChevronRight, GripVertical, Grid3X3 } from "lucide-react";
 import { createPortal } from "react-dom";
 import MauzaBoundaryAttribute from "./AttributeTable/Cadastral/MauzaBoundaryAttribute";
 import KhasraBoundaryAttribute from "./AttributeTable/Cadastral/KhasraBoundaryAttribute";
@@ -52,7 +52,7 @@ const MASAWI_BOUNDS = [
 // The Khasra layer therefore uses PostGIS vector tiles and only downloads the
 // tiles visible in the current map viewport.
 const KHASRA_SOURCE_LAYER = "ruda_khasra";
-const KHASRA_MIN_ZOOM = 10;
+const KHASRA_MIN_ZOOM = 11;
 const KHASRA_VISIBLE_LIST_LIMIT = 250;
 
 const IDS = {
@@ -73,10 +73,10 @@ const BOUNDARY_LAYER_CONFIG = {
 };
 
 // NULL means keep the existing zoom-responsive styling until Apply is clicked.
-const DEFAULT_MAUZA_CONTROL_VALUES = Object.freeze({ lineWidth: 1.5, labelSize: 12 });
-const MAUZA_SIZE_LIMITS = Object.freeze({
-  line: { min: 0.5, max: 20, step: 0.5, title: "Mauza boundary line width", unit: "px" },
-  label: { min: 6, max: 48, step: 1, title: "Mauza label size", unit: "px" },
+const DEFAULT_LAYER_CONTROL_VALUES = Object.freeze({ lineWidth: 1.5, labelSize: 12 });
+const LAYER_SIZE_LIMITS = Object.freeze({
+  line: { min: 0.5, max: 20, unit: "px" },
+  label: { min: 6, max: 48, unit: "px" },
 });
 
 const MAUZA_DEF = {
@@ -148,6 +148,9 @@ const EXTRA_LAYER_CONFIG = {
 };
 
 const ALL_CADASTRAL_LAYER_DEFS = [...ALL_LAYER_DEFS, ...EXTRA_LAYER_DEFS];
+const DEFAULT_CADASTRAL_LAYER_ORDER = ALL_CADASTRAL_LAYER_DEFS.map(
+  ({ key }) => key,
+);
 
 const DEFAULT_POSSESSION_TYPE_VISIBILITY = Object.fromEntries(
   POSSESSION_LAND_TYPES.map((type) => [type.key, true]),
@@ -247,18 +250,6 @@ function unwrapBoundaryGeoJSON(responseData) {
   return geojson;
 }
 
-const LAND_REVENUE_LAYER_ORDER = [
-  IDS.moza.fill,
-  IDS.moza.line,
-  IDS.moza.label,
-  IDS.square.fill,
-  IDS.square.line,
-  IDS.square.label,
-  IDS.khasra.fill,
-  IDS.khasra.line,
-  IDS.khasra.label,
-];
-
 const MASTER_PLAN_LAYER_CANDIDATES = [
   "gism-master-plan-fill",
   "gism-master-plan-line",
@@ -305,10 +296,19 @@ function moveLayerSafely(map, layerId, beforeId) {
   } catch (_) {}
 }
 
-function reorderLandRevenueLayers(map) {
+function reorderLandRevenueLayers(map, layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER) {
   if (!map?.getStyle) return;
   const beforeMasterPlanLayerId = getLandRevenueBeforeId(map);
-  const active = LAND_REVENUE_LAYER_ORDER.filter((layerId) => map.getLayer(layerId));
+  const orderedLayerIds = layerOrder.flatMap((key) => {
+    const boundaryIds = IDS[key];
+    if (boundaryIds) {
+      return [boundaryIds.fill, boundaryIds.line, boundaryIds.label].filter(
+        Boolean,
+      );
+    }
+    return EXTRA_LAYER_CONFIG[key]?.layerIds || [];
+  });
+  const active = orderedLayerIds.filter((layerId) => map.getLayer(layerId));
   if (!active.length) return;
   const current = (map.getStyle()?.layers || []).map((layer) => layer.id);
   const target = beforeMasterPlanLayerId ? current.indexOf(beforeMasterPlanLayerId) : current.length;
@@ -479,7 +479,13 @@ function removeKhasraMapLayers(map) {
   });
 }
 
-function ensureKhasraVectorLayer(map, opacity, color) {
+function ensureKhasraVectorLayer(
+  map,
+  opacity,
+  color,
+  sizeOverrides = null,
+  layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER,
+) {
   if (!map) return;
 
   const sourceId = KHASRA_VECTOR_SOURCE_ID;
@@ -594,7 +600,8 @@ function ensureKhasraVectorLayer(map, opacity, color) {
     } catch (_) {}
   });
 
-  reorderLandRevenueLayers(map);
+  applyLayerSizeOverrides(map, "khasra", sizeOverrides);
+  reorderLandRevenueLayers(map, layerOrder);
 }
 
 function updateKhasraVectorStyle(map, opacity, color) {
@@ -626,7 +633,15 @@ function updateKhasraVectorStyle(map, opacity, color) {
 // Previously a call to a commented-out fitToKhasraExtent() threw a ReferenceError
 // and the catch block immediately hid Khasra again.
 
-function addOrUpdatePolygonLayer(map, key, geojson, opacity, color, mauzaSizes = null) {
+function addOrUpdatePolygonLayer(
+  map,
+  key,
+  geojson,
+  opacity,
+  color,
+  sizeOverrides = null,
+  layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER,
+) {
   const config = BOUNDARY_LAYER_CONFIG[key];
   if (!map || !config || !geojson) return;
 
@@ -636,8 +651,10 @@ function addOrUpdatePolygonLayer(map, key, geojson, opacity, color, mauzaSizes =
     color,
     opacity / 100,
     getLandRevenueBeforeId(map),
-    key === "moza" ? mauzaSizes : undefined,
+    key === "moza" ? sizeOverrides : undefined,
   );
+
+  applyLayerSizeOverrides(map, key, sizeOverrides);
 
   if (key === "moza") {
     setBasemapMauzaPlaceFilter(
@@ -645,7 +662,48 @@ function addOrUpdatePolygonLayer(map, key, geojson, opacity, color, mauzaSizes =
       (geojson?.features || []).map(getMauzaName),
     );
   }
-  reorderLandRevenueLayers(map);
+  reorderLandRevenueLayers(map, layerOrder);
+}
+
+function applyLayerSizeOverrides(map, key, sizes) {
+  if (!map || !sizes) return;
+
+  const boundaryIds = IDS[key];
+  const extraConfig = EXTRA_LAYER_CONFIG[key];
+  const lineLayerId = boundaryIds?.line || extraConfig?.layerIds?.[1];
+  const labelLayerId = boundaryIds?.label || extraConfig?.layerIds?.[2];
+
+  if (
+    Number.isFinite(sizes.lineWidth) &&
+    lineLayerId &&
+    map.getLayer(lineLayerId)
+  ) {
+    map.setPaintProperty(lineLayerId, "line-width", sizes.lineWidth);
+  }
+  if (
+    Number.isFinite(sizes.labelSize) &&
+    labelLayerId &&
+    map.getLayer(labelLayerId)
+  ) {
+    map.setLayoutProperty(labelLayerId, "text-size", sizes.labelSize);
+  }
+}
+
+function addOrUpdateExtraLayer(
+  map,
+  key,
+  data,
+  color,
+  opacity,
+  sizes = null,
+  layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER,
+) {
+  const config = EXTRA_LAYER_CONFIG[key];
+  if (!map || !config) return;
+
+  config.addLayer(map, data, color, opacity);
+  applyLayerSizeOverrides(map, key, sizes);
+  reorderLandRevenueLayers(map, layerOrder);
 }
 
 function hideLayer(map, key) {
@@ -673,7 +731,15 @@ function hideLayer(map, key) {
   } catch (_) {}
 }
 
-function updateOpacity(map, key, opacity, geojson, color, mauzaSizes = null) {
+function updateOpacity(
+  map,
+  key,
+  opacity,
+  geojson,
+  color,
+  sizeOverrides = null,
+  layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER,
+) {
   if (!map) return;
 
   if (key === "masawi") {
@@ -686,13 +752,37 @@ function updateOpacity(map, key, opacity, geojson, color, mauzaSizes = null) {
   }
 
   if (geojson) {
-    addOrUpdatePolygonLayer(map, key, geojson, opacity, color, mauzaSizes);
+    addOrUpdatePolygonLayer(
+      map,
+      key,
+      geojson,
+      opacity,
+      color,
+      sizeOverrides,
+      layerOrder,
+    );
   }
 }
 
-function updateColor(map, key, color, geojson, opacity, mauzaSizes = null) {
+function updateColor(
+  map,
+  key,
+  color,
+  geojson,
+  opacity,
+  sizeOverrides = null,
+  layerOrder = DEFAULT_CADASTRAL_LAYER_ORDER,
+) {
   if (!map || key === "masawi" || !geojson) return;
-  addOrUpdatePolygonLayer(map, key, geojson, opacity, color, mauzaSizes);
+  addOrUpdatePolygonLayer(
+    map,
+    key,
+    geojson,
+    opacity,
+    color,
+    sizeOverrides,
+    layerOrder,
+  );
 }
 
 function addOrUpdateMasawiLayer(map, opacity) {
@@ -731,10 +821,21 @@ export default function Cadastral({ map, selectedProjectId }) {
   const [visibleKhasraGeojson, setVisibleKhasraGeojson] = useState(emptyFC);
   const [open, setOpen] = useState(false);
   const [activeTable, setActiveTable] = useState(null);
-  const [mauzaSizeDialog, setMauzaSizeDialog] = useState(null);
-  const [mauzaSizes, setMauzaSizes] = useState({ lineWidth: null, labelSize: null });
+  const [layerSizeDialog, setLayerSizeDialog] = useState(null);
+  const [layerSizes, setLayerSizes] = useState(() =>
+    Object.fromEntries(
+      ALL_CADASTRAL_LAYER_DEFS.map(({ key }) => [
+        key,
+        { lineWidth: null, labelSize: null },
+      ]),
+    ),
+  );
+  const [layerOrder, setLayerOrder] = useState(DEFAULT_CADASTRAL_LAYER_ORDER);
+  const [dragOverLayer, setDragOverLayer] = useState(null);
+  const draggedLayerRef = useRef(null);
+  const layerOrderRef = useRef(layerOrder);
   // Keep a synchronous reference so in-flight GeoJSON loads use the latest sizes.
-  const mauzaSizesRef = useRef(mauzaSizes);
+  const layerSizesRef = useRef(layerSizes);
   const [extraDetailsOpen, setExtraDetailsOpen] = useState({});
   const [possessionTypeVisibility, setPossessionTypeVisibility] = useState(
     () => ({ ...DEFAULT_POSSESSION_TYPE_VISIBILITY }),
@@ -765,27 +866,78 @@ export default function Cadastral({ map, selectedProjectId }) {
   const selectedProjectKey = selectedProjectId ? String(selectedProjectId) : "";
   const hasSelectedProject = Boolean(selectedProjectKey);
 
-  const applyMauzaSize = (kind, numericValue) => {
-    const limits = MAUZA_SIZE_LIMITS[kind];
+  const moveLayerRow = (sourceKey, targetKey, insertAfter) => {
+    const currentOrder = layerOrderRef.current;
+    const sourceIndex = currentOrder.indexOf(sourceKey);
+    const targetIndex = currentOrder.indexOf(targetKey);
+    if (sourceIndex < 0 || targetIndex < 0 || sourceKey === targetKey) return;
+
+    let insertIndex = targetIndex + (insertAfter ? 1 : 0);
+    if (sourceIndex < insertIndex) insertIndex -= 1;
+
+    const nextOrder = [...currentOrder];
+    nextOrder.splice(sourceIndex, 1);
+    nextOrder.splice(insertIndex, 0, sourceKey);
+    if (nextOrder.every((key, index) => key === currentOrder[index])) return;
+
+    layerOrderRef.current = nextOrder;
+    setLayerOrder(nextOrder);
+    if (map) reorderLandRevenueLayers(map, nextOrder);
+  };
+
+  const getLayerDropProps = (key) => ({
+    onDragOver: (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    },
+    onDragEnter: () => {
+      setDragOverLayer(key);
+    },
+    onDragLeave: (event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        setDragOverLayer(null);
+      }
+    },
+    onDrop: (event) => {
+      event.preventDefault();
+      const sourceKey =
+        event.dataTransfer.getData("text/plain") || draggedLayerRef.current;
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const insertAfter = event.clientY >= bounds.top + bounds.height / 2;
+      if (sourceKey) moveLayerRow(sourceKey, key, insertAfter);
+      draggedLayerRef.current = null;
+      setDragOverLayer(null);
+    },
+    onDragEnd: () => {
+      draggedLayerRef.current = null;
+      setDragOverLayer(null);
+    },
+  });
+
+  const handleLayerDragStart = (key, event) => {
+    draggedLayerRef.current = key;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", key);
+  };
+
+  const applyLayerSize = (key, kind, numericValue) => {
+    const limits = LAYER_SIZE_LIMITS[kind];
     if (!limits || !Number.isFinite(numericValue) || numericValue < limits.min || numericValue > limits.max) return;
 
     const field = kind === "line" ? "lineWidth" : "labelSize";
-    const nextSizes = { ...mauzaSizesRef.current, [field]: numericValue };
-    mauzaSizesRef.current = nextSizes;
-    setMauzaSizes(nextSizes);
-    setMauzaSizeDialog(null);
+    const nextSizes = {
+      ...layerSizesRef.current,
+      [key]: { ...layerSizesRef.current[key], [field]: numericValue },
+    };
+    layerSizesRef.current = nextSizes;
+    setLayerSizes(nextSizes);
+    setLayerSizeDialog(null);
 
-    // Update immediately: do not need to reload Mauza GeoJSON or change colors.
-    if (!map || !layersRef.current.moza?.visible) return;
+    if (!map || !layersRef.current[key]?.visible) return;
     try {
-      if (kind === "line" && map.getLayer(MAUZA_BOUNDARY_IDS.line)) {
-        map.setPaintProperty(MAUZA_BOUNDARY_IDS.line, "line-width", numericValue);
-      }
-      if (kind === "label" && map.getLayer(MAUZA_BOUNDARY_IDS.label)) {
-        map.setLayoutProperty(MAUZA_BOUNDARY_IDS.label, "text-size", numericValue);
-      }
+      applyLayerSizeOverrides(map, key, nextSizes[key]);
     } catch (error) {
-      console.warn("Mauza size will be applied when the layer is next drawn:", error);
+      console.warn(`${key} size will be applied when the layer is next drawn:`, error);
     }
   };
 
@@ -813,11 +965,14 @@ export default function Cadastral({ map, selectedProjectId }) {
             ? filterPossessionLandGeoJSON(geojson, possessionTypeVisibility)
             : geojson;
 
-        EXTRA_LAYER_CONFIG[key].addLayer(
+        addOrUpdateExtraLayer(
           map,
+          key,
           displayGeoJSON,
           currentState.color,
           opacity / 100,
+          layerSizesRef.current[key],
+          layerOrderRef.current,
         );
       }
       return;
@@ -829,7 +984,15 @@ export default function Cadastral({ map, selectedProjectId }) {
     }
 
     const geojson = key === "moza" ? mauzaGeojson : cachedData.current[key];
-    updateOpacity(map, key, opacity, geojson, currentState?.color, mauzaSizesRef.current);
+    updateOpacity(
+      map,
+      key,
+      opacity,
+      geojson,
+      currentState?.color,
+      layerSizesRef.current[key],
+      layerOrderRef.current,
+    );
   };
 
   const setColor = (key, color) => {
@@ -848,11 +1011,14 @@ export default function Cadastral({ map, selectedProjectId }) {
             ? filterPossessionLandGeoJSON(geojson, possessionTypeVisibility)
             : geojson;
 
-        EXTRA_LAYER_CONFIG[key].addLayer(
+        addOrUpdateExtraLayer(
           map,
+          key,
           displayGeoJSON,
           color,
           currentState.opacity / 100,
+          layerSizesRef.current[key],
+          layerOrderRef.current,
         );
       }
       return;
@@ -864,7 +1030,15 @@ export default function Cadastral({ map, selectedProjectId }) {
     }
 
     const geojson = key === "moza" ? mauzaGeojson : cachedData.current[key];
-    updateColor(map, key, color, geojson, currentState?.opacity ?? 100, mauzaSizesRef.current);
+    updateColor(
+      map,
+      key,
+      color,
+      geojson,
+      currentState?.opacity ?? 100,
+      layerSizesRef.current[key],
+      layerOrderRef.current,
+    );
   };
 
   const setLoading = (key, loading) => {
@@ -908,7 +1082,8 @@ export default function Cadastral({ map, selectedProjectId }) {
           cachedGeojson,
           layersRef.current.moza.opacity,
           layersRef.current.moza.color,
-          mauzaSizesRef.current,
+          layerSizesRef.current.moza,
+          layerOrderRef.current,
         );
         if (zoom) fitToGeojson(map, cachedGeojson);
       }
@@ -941,7 +1116,8 @@ export default function Cadastral({ map, selectedProjectId }) {
           completeMauzaGeojson,
           layersRef.current.moza.opacity,
           layersRef.current.moza.color,
-          mauzaSizesRef.current,
+          layerSizesRef.current.moza,
+          layerOrderRef.current,
         );
         if (zoom) fitToGeojson(map, completeMauzaGeojson);
       }
@@ -974,9 +1150,13 @@ export default function Cadastral({ map, selectedProjectId }) {
         map,
         layersRef.current.khasra.opacity,
         layersRef.current.khasra.color,
+        layerSizesRef.current.khasra,
+        layerOrderRef.current,
       );
       setKhasraPanelOpen("khasra");
-
+      if (map.getZoom() < KHASRA_MIN_ZOOM) {
+        map.easeTo({ zoom: KHASRA_MIN_ZOOM + 1, duration: 800 });
+      }
       return visibleKhasraGeojson;
     } catch (error) {
       console.error("RUDA Khasra vector-tile load error:", error);
@@ -1001,6 +1181,8 @@ export default function Cadastral({ map, selectedProjectId }) {
         cachedGeojson,
         layersRef.current[key].opacity,
         layersRef.current[key].color,
+        layerSizesRef.current[key],
+        layerOrderRef.current,
       );
 
       if (zoom) fitToGeojson(map, cachedGeojson);
@@ -1036,6 +1218,8 @@ export default function Cadastral({ map, selectedProjectId }) {
           geojson,
           layersRef.current[key].opacity,
           layersRef.current[key].color,
+          layerSizesRef.current[key],
+          layerOrderRef.current,
         );
 
         if (zoom) fitToGeojson(map, geojson);
@@ -1103,11 +1287,14 @@ export default function Cadastral({ map, selectedProjectId }) {
           : geojson;
       const currentState = layersRef.current[key];
 
-      config.addLayer(
+      addOrUpdateExtraLayer(
         map,
+        key,
         displayGeoJSON,
         currentState.color,
         currentState.opacity / 100,
+        layerSizesRef.current[key],
+        layerOrderRef.current,
       );
       setExtraVisibility(map, key, true);
 
@@ -1199,11 +1386,14 @@ export default function Cadastral({ map, selectedProjectId }) {
     const possessionState = layersRef.current.possessionLand;
     if (!map || !geojson || !possessionState?.visible) return;
 
-    addPossessionLandLayer(
+    addOrUpdateExtraLayer(
       map,
+      "possessionLand",
       filterPossessionLandGeoJSON(geojson, nextVisibility),
       possessionState.color,
       possessionState.opacity / 100,
+      layerSizesRef.current.possessionLand,
+      layerOrderRef.current,
     );
     setExtraVisibility(map, "possessionLand", true);
   };
@@ -1216,7 +1406,8 @@ export default function Cadastral({ map, selectedProjectId }) {
       mauzaGeojson,
       layers.moza.opacity,
       layers.moza.color,
-      mauzaSizesRef.current,
+      layerSizesRef.current.moza,
+      layerOrderRef.current,
     );
   }, [map, mauzaGeojson, layers.moza.visible]);
 
@@ -1231,7 +1422,8 @@ export default function Cadastral({ map, selectedProjectId }) {
       try {
         addOrUpdatePolygonLayer(
           map, "moza", mauzaGeojson, state.opacity, state.color,
-          mauzaSizesRef.current,
+          layerSizesRef.current.moza,
+          layerOrderRef.current,
         );
       } catch (error) {
         console.warn("Mauza styling could not be restored:", error);
@@ -1305,6 +1497,8 @@ export default function Cadastral({ map, selectedProjectId }) {
           map,
           layersRef.current.khasra.opacity,
           layersRef.current.khasra.color,
+          layerSizesRef.current.khasra,
+          layerOrderRef.current,
         );
       } catch (error) { console.warn("Khasra map style restore failed:", error); }
     };
@@ -1338,7 +1532,15 @@ export default function Cadastral({ map, selectedProjectId }) {
       const squareData = cachedData.current.square;
       if (squareState?.visible && squareData?.features?.length) {
         try {
-          addOrUpdatePolygonLayer(map, "square", squareData, squareState.opacity, squareState.color);
+          addOrUpdatePolygonLayer(
+            map,
+            "square",
+            squareData,
+            squareState.opacity,
+            squareState.color,
+            layerSizesRef.current.square,
+            layerOrderRef.current,
+          );
         } catch (error) { console.warn("Square restore failed:", error); }
       }
       EXTRA_LAYER_DEFS.forEach(({ key }) => {
@@ -1346,11 +1548,14 @@ export default function Cadastral({ map, selectedProjectId }) {
         const data = cachedData.current[key];
         if (!state?.visible || !data?.features?.length) return;
         try {
-          EXTRA_LAYER_CONFIG[key].addLayer(
+          addOrUpdateExtraLayer(
             map,
+            key,
             key === "possessionLand" ? filterPossessionLandGeoJSON(data, possessionTypeVisibilityRef.current) : data,
             state.color,
             state.opacity / 100,
+            layerSizesRef.current[key],
+            layerOrderRef.current,
           );
         } catch (error) { console.warn(`${key} restore failed:`, error); }
       });
@@ -1363,11 +1568,11 @@ export default function Cadastral({ map, selectedProjectId }) {
     if (!map) return;
 
     const handleStyleData = () => {
-      reorderLandRevenueLayers(map);
+      reorderLandRevenueLayers(map, layerOrderRef.current);
     };
 
     map.on("styledata", handleStyleData);
-    reorderLandRevenueLayers(map);
+    reorderLandRevenueLayers(map, layerOrderRef.current);
 
     return () => {
       map.off("styledata", handleStyleData);
@@ -1421,6 +1626,7 @@ export default function Cadastral({ map, selectedProjectId }) {
     const isKhasra = key === "khasra";
     const isSquare = key === "square";
     const isMasawi = key === "masawi";
+    const sizes = layerSizes[key];
     const boundaryFeatures =
       key === "khasra"
         ? visibleKhasraGeojson.features || []
@@ -1429,7 +1635,11 @@ export default function Cadastral({ map, selectedProjectId }) {
           : [];
 
     return (
-      <div key={key}>
+      <div
+        key={key}
+        {...getLayerDropProps(key)}
+        className={dragOverLayer === key ? "rounded-sm ring-1 ring-[#65c96b]" : ""}
+      >
         <LayerItem
           key={key}
           checked={layers[key].visible}
@@ -1447,6 +1657,11 @@ export default function Cadastral({ map, selectedProjectId }) {
           onOpacityChange={(opacity) => setOpacity(key, opacity)}
           onColorChange={(value) => setColor(key, value)}
           colorEditable={key !== "masawi"}
+          onLineWidthOpen={() => setLayerSizeDialog({ key, kind: "line" })}
+          onLabelSizeOpen={() => setLayerSizeDialog({ key, kind: "label" })}
+          lineWidthValue={sizes?.lineWidth}
+          labelSizeValue={sizes?.labelSize}
+          onDragStart={(event) => handleLayerDragStart(key, event)}
           onDropdownToggle={() =>
             setKhasraPanelOpen((prev) => (prev === key ? false : key))
           }
@@ -1473,7 +1688,8 @@ export default function Cadastral({ map, selectedProjectId }) {
                 </div>
               ) : !boundaryFeatures.length && !layers[key].loading ? (
                 <div className="py-1 text-[11px] text-white/45">
-                  No {label.toLowerCase()} records were returned by the model.
+                  No {label.toLowerCase()} in the current view.
+          {isKhasra ? ` Zoom in to level ${KHASRA_MIN_ZOOM} or higher to load them.` : ""}
                 </div>
               ) : (
                 <>
@@ -1523,7 +1739,7 @@ export default function Cadastral({ map, selectedProjectId }) {
         {/* Inline legend for boundary layers (not raster Masawi) */}
         {layers[key].visible && !isMasawi && (
           <InlineLayerLegend
-            items={[lineLegend(label, layers[key].color || color, { width: 1.5 })]}
+            items={[lineLegend(label, layers[key].color || color, { width: sizes?.lineWidth ?? 1.5 })]}
             opacity={layers[key].opacity}
           />
         )}
@@ -1538,7 +1754,11 @@ export default function Cadastral({ map, selectedProjectId }) {
     const isPossessionLayer = key === "possessionLand";
 
     return (
-      <div key={key}>
+      <div
+        key={key}
+        {...getLayerDropProps(key)}
+        className={dragOverLayer === key ? "rounded-sm ring-1 ring-[#65c96b]" : ""}
+      >
         <LayerItem
           key={key}
           checked={layers[key].visible}
@@ -1558,6 +1778,11 @@ export default function Cadastral({ map, selectedProjectId }) {
           onOpacityChange={(opacity) => setOpacity(key, opacity)}
           onColorChange={(value) => setColor(key, value)}
           colorEditable={!isPossessionLayer}
+          onLineWidthOpen={() => setLayerSizeDialog({ key, kind: "line" })}
+          onLabelSizeOpen={() => setLayerSizeDialog({ key, kind: "label" })}
+          lineWidthValue={layerSizes[key]?.lineWidth}
+          labelSizeValue={layerSizes[key]?.labelSize}
+          onDragStart={(event) => handleLayerDragStart(key, event)}
           onDropdownToggle={() =>
             setExtraDetailsOpen((prev) => ({
               ...prev,
@@ -1739,6 +1964,22 @@ export default function Cadastral({ map, selectedProjectId }) {
 
       {open && (
         <div className="mx-3 mb-3 rounded-sm border border-[#13593f]/40 bg-[#093024] p-2">
+          {layerOrder.map((key) => {
+            if (key !== "moza") {
+              const definition = ALL_CADASTRAL_LAYER_DEFS.find(
+                (layer) => layer.key === key,
+              );
+              return EXTRA_LAYER_CONFIG[key]
+                ? renderExtraLayerRow(definition)
+                : renderBoundaryRow(definition);
+            }
+
+            return (
+              <div
+                key="moza"
+                {...getLayerDropProps("moza")}
+                className={dragOverLayer === "moza" ? "rounded-sm ring-1 ring-[#65c96b]" : ""}
+              >
           <LayerItem
             checked={layers.moza.visible}
             color={layers.moza.color || MAUZA_DEF.color}
@@ -1754,10 +1995,11 @@ export default function Cadastral({ map, selectedProjectId }) {
             onColorChange={(value) => setColor("moza", value)}
             colorEditable
             onTableOpen={() => setActiveTable("moza")}
-            onLineWidthOpen={() => setMauzaSizeDialog("line")}
-            onLabelSizeOpen={() => setMauzaSizeDialog("label")}
-            lineWidthValue={mauzaSizes.lineWidth}
-            labelSizeValue={mauzaSizes.labelSize}
+            onLineWidthOpen={() => setLayerSizeDialog({ key: "moza", kind: "line" })}
+            onLabelSizeOpen={() => setLayerSizeDialog({ key: "moza", kind: "label" })}
+            lineWidthValue={layerSizes.moza.lineWidth}
+            labelSizeValue={layerSizes.moza.labelSize}
+            onDragStart={(event) => handleLayerDragStart("moza", event)}
             onDropdownToggle={() => {
               setMauzaPanelOpen((prev) => {
                 const nextOpen = !prev;
@@ -1823,26 +2065,29 @@ export default function Cadastral({ map, selectedProjectId }) {
 
           {layers.moza.visible && (
             <InlineLayerLegend
-              items={[lineLegend("Mauza Boundary", layers.moza.color || MAUZA_DEF.color, { width: mauzaSizes.lineWidth ?? 1.5 })]}
+              items={[lineLegend("Mauza Boundary", layers.moza.color || MAUZA_DEF.color, { width: layerSizes.moza.lineWidth ?? 1.5 })]}
               opacity={layers.moza.opacity}
             />
           )}
-
-          {LAYER_DEFS.map((definition) => renderBoundaryRow(definition))}
-          {EXTRA_LAYER_DEFS.map(renderExtraLayerRow)}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {mauzaSizeDialog && typeof document !== "undefined" && createPortal(
-        <MauzaSizeDialog
-          key={mauzaSizeDialog}
-          kind={mauzaSizeDialog}
+      {layerSizeDialog && typeof document !== "undefined" && createPortal(
+        <LayerSizeDialog
+          key={`${layerSizeDialog.key}-${layerSizeDialog.kind}`}
+          kind={layerSizeDialog.kind}
+          layerLabel={ALL_CADASTRAL_LAYER_DEFS.find(({ key }) => key === layerSizeDialog.key)?.label || layerSizeDialog.key}
           initialValue={
-            (mauzaSizeDialog === "line" ? mauzaSizes.lineWidth : mauzaSizes.labelSize) ??
-            DEFAULT_MAUZA_CONTROL_VALUES[mauzaSizeDialog === "line" ? "lineWidth" : "labelSize"]
+            (layerSizeDialog.kind === "line"
+              ? layerSizes[layerSizeDialog.key]?.lineWidth
+              : layerSizes[layerSizeDialog.key]?.labelSize) ??
+            DEFAULT_LAYER_CONTROL_VALUES[layerSizeDialog.kind === "line" ? "lineWidth" : "labelSize"]
           }
-          onCancel={() => setMauzaSizeDialog(null)}
-          onApply={(value) => applyMauzaSize(mauzaSizeDialog, value)}
+          onCancel={() => setLayerSizeDialog(null)}
+          onApply={(value) => applyLayerSize(layerSizeDialog.key, layerSizeDialog.kind, value)}
         />,
         document.body,
       )}
@@ -1928,6 +2173,7 @@ function LayerItem({
   onTableOpen,
   onLineWidthOpen,
   onLabelSizeOpen,
+  onDragStart,
   lineWidthValue,
   labelSizeValue,
   disabled = false,
@@ -1982,14 +2228,32 @@ function LayerItem({
         </label>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            draggable={!disabled}
+            disabled={disabled}
+            onDragStart={(event) => {
+              if (disabled) {
+                event.preventDefault();
+                return;
+              }
+              event.stopPropagation();
+              onDragStart?.(event);
+            }}
+            className="cursor-grab rounded px-1 py-0.5 text-white/55 hover:bg-white/10 hover:text-white active:cursor-grabbing disabled:cursor-not-allowed"
+            title={`Drag to reorder ${label}`}
+            aria-label={`Drag to reorder ${label}`}
+          >
+            <GripVertical size={15} />
+          </button>
           {onLineWidthOpen && (
             <button
               type="button"
               disabled={disabled}
               onClick={(event) => { event.stopPropagation(); onLineWidthOpen(); }}
               className="rounded px-1 py-0.5 text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-40"
-              title={`Set Mauza line width${lineWidthValue == null ? "" : ` (currently ${lineWidthValue}px)`}`}
-              aria-label="Change Mauza Boundary line width"
+              title={`Set ${label} line width${lineWidthValue == null ? "" : ` (currently ${lineWidthValue}px)`}`}
+              aria-label={`Change ${label} line width`}
             >
               <AlignJustify size={14} />
             </button>
@@ -2000,8 +2264,8 @@ function LayerItem({
               disabled={disabled}
               onClick={(event) => { event.stopPropagation(); onLabelSizeOpen(); }}
               className="rounded px-1 py-0.5 text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-40"
-              title={`Set Mauza label size${labelSizeValue == null ? "" : ` (currently ${labelSizeValue}px)`}`}
-              aria-label="Change Mauza Boundary label size"
+              title={`Set ${label} label size${labelSizeValue == null ? "" : ` (currently ${labelSizeValue}px)`}`}
+              aria-label={`Change ${label} label size`}
             >
               <CaseSensitive size={16} />
             </button>
@@ -2072,8 +2336,9 @@ function LayerItem({
 
 
 // The layer panel is scrollable. A portal keeps the dialog from being clipped.
-function MauzaSizeDialog({ kind, initialValue, onCancel, onApply }) {
-  const config = MAUZA_SIZE_LIMITS[kind];
+function LayerSizeDialog({ kind, layerLabel, initialValue, onCancel, onApply }) {
+  const config = LAYER_SIZE_LIMITS[kind];
+  const sizeLabel = kind === "line" ? "line width" : "label size";
   const [draftValue, setDraftValue] = useState(String(initialValue));
   const parsed = Number(draftValue);
   const valid = draftValue.trim() !== "" && Number.isFinite(parsed) &&
@@ -2091,17 +2356,17 @@ function MauzaSizeDialog({ kind, initialValue, onCancel, onApply }) {
     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onCancel();
     }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="mauza-size-heading" className="w-full max-w-sm rounded-lg border border-[#246e51] bg-[#092a20] p-5 text-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
-        <h2 id="mauza-size-heading" className="mb-2 text-base font-semibold">{config.title}</h2>
+      <div role="dialog" aria-modal="true" aria-labelledby="layer-size-heading" className="w-full max-w-sm rounded-lg border border-[#246e51] bg-[#092a20] p-5 text-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+        <h2 id="layer-size-heading" className="mb-2 text-base font-semibold">{layerLabel} {sizeLabel}</h2>
         <p className="mb-4 text-xs text-white/65">
-          Enter a size in pixels. Apply to update the Mauza Boundary {kind === "line" ? "outline" : "labels"} on the map. Until a custom value is applied, the existing zoom-based size is retained.
+          Enter a size in pixels. Apply to update the {layerLabel} {kind === "line" ? "outline" : "labels"} on the map. Until a custom value is applied, the existing zoom-based size is retained.
         </p>
         <form onSubmit={(event) => { event.preventDefault(); if (valid) onApply(parsed); }}>
-          <label htmlFor="mauza-size-input" className="mb-1 block text-xs font-medium">
+          <label htmlFor="layer-size-input" className="mb-1 block text-xs font-medium">
             {kind === "line" ? "Line width" : "Label font size"} ({config.unit})
           </label>
           <input
-            id="mauza-size-input"
+            id="layer-size-input"
             autoFocus
             type="number"
             min={config.min}
