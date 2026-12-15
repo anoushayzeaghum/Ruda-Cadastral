@@ -179,56 +179,21 @@ class Tehsil(models.Model):
 # Database table: public.mauza
 # --------------------------------------------------------
 class Mauza(models.Model):
-    gid = models.AutoField(
-        primary_key=True,
-        db_column="gid",
-    )
+    gid = models.AutoField(primary_key=True, db_column="gid")
 
-    district = models.CharField(
-        db_column="district",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
+    district = models.CharField(db_column="district", max_length=100, null=True, blank=True)
+    dist_id = models.FloatField(db_column="dist_id", null=True, blank=True)
 
-    dist_id = models.FloatField(
-        db_column="dist_id",
-        null=True,
-        blank=True,
-    )
+    tehsil = models.CharField(db_column="tehsil", max_length=100, null=True, blank=True)
+    tehsil_id = models.FloatField(db_column="tehsil_id", null=True, blank=True)
 
-    tehsil = models.CharField(
-        db_column="tehsil",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
+    kc = models.CharField(db_column="kc", max_length=100, null=True, blank=True)
+    kc_id = models.FloatField(db_column="kc_id", null=True, blank=True)
 
-    tehsil_id = models.FloatField(
-        db_column="tehsil_id",
-        null=True,
-        blank=True,
-    )
+    pc = models.CharField(db_column="pc", max_length=100, null=True, blank=True)
+    pc_id = models.FloatField(db_column="pc_id", null=True, blank=True)
 
-    kc = models.CharField(
-        db_column="kc",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
-
-    kc_id = models.FloatField(
-        db_column="kc_id",
-        null=True,
-        blank=True, 
-    )
-
-    mauza = models.CharField(
-        db_column="mauza",
-        max_length=150,
-        null=True,
-        blank=True,
-    )
+    mauza = models.CharField(db_column="mauza", max_length=150, null=True, blank=True)
 
     mauza_id = models.FloatField(
         db_column="mauza_id",
@@ -238,18 +203,48 @@ class Mauza(models.Model):
         blank=True,
     )
 
-    pc = models.CharField(
-        db_column="pc",
+    hadbust_no = models.FloatField(
+        db_column="hadbust_no",
+        null=True,
+        blank=True,
+    )
+
+    asse_cir = models.CharField(db_column="asse_cir", max_length=100, null=True, blank=True)
+    type = models.CharField(db_column="type", max_length=100, null=True, blank=True)
+
+    karam = models.DecimalField(
+        db_column="karam",
+        max_digits=20,
+        decimal_places=11,
+        null=True,
+        blank=True,
+    )
+
+    sq = models.FloatField(db_column="sq", null=True, blank=True)
+    kh = models.FloatField(db_column="kh", null=True, blank=True)
+    sk = models.CharField(db_column="sk", max_length=100, null=True, blank=True)
+
+    join_shp = models.CharField(
+        db_column="join_shp",
         max_length=100,
         null=True,
         blank=True,
     )
 
-    pc_id = models.FloatField(
-        db_column="pc_id",
+    khasra_id = models.FloatField(db_column="khasra_id", null=True, blank=True)
+    khewat_id = models.FloatField(db_column="khewat_id", null=True, blank=True)
+    khatoni_no = models.FloatField(db_column="khatoni_no", null=True, blank=True)
+
+    dc_rate = models.FloatField(db_column="dc_rate", null=True, blank=True)
+
+    remarks = models.CharField(
+        db_column="remarks",
+        max_length=255,
         null=True,
         blank=True,
     )
+
+    b = models.CharField(db_column="b", max_length=100, null=True, blank=True)
 
     geom = gis_models.MultiPolygonField(
         db_column="geom",
@@ -263,8 +258,7 @@ class Mauza(models.Model):
 
     class Meta:
         managed = False
-        db_table = "mauza"
-        
+        db_table = "mauza" 
 # --------------------------------------------------------
 # Ruda Mauza
 # District → Tehsil → Mauza
