@@ -239,12 +239,23 @@ export const getMauzas = async (tehsil_id) => {
   }
 
   const res = await API.get("/mauza/", {
+    
     params,
   });
   // console.log("Raw response for getMauzas:", res);
   return normalizeGeoJson(res);
 };
+// Light list for dropdowns: no geometry, much faster
+export const getMauzaList = async (tehsil_id) => {
+  const params = { light: 1 };
 
+  if (tehsil_id !== undefined && tehsil_id !== null && tehsil_id !== "") {
+    params.tehsil_id = tehsil_id;
+  }
+
+  const res = await API.get("/mauza/", { params });
+  return normalizeGeoJson(res);
+};
 export const getKhasras = async (mauza_id) => {
   const params = {};
 

@@ -102,6 +102,38 @@ class ListMauzaView(viewsets.ViewSet):
                 ).create_response()
 
             # -----------------------------
+            # Light list (for dropdowns, no geometry)
+            # -----------------------------
+            if request.query_params.get("light") in ("1", "true"):
+                qs = Mauza.objects.all()
+                if district_id:
+                    qs = qs.filter(dist_id=district_id)
+                if tehsil_id:
+                    qs = qs.filter(tehsil_id=tehsil_id)
+
+                rows = qs.order_by("mauza").values(
+                    "gid", "district", "dist_id", "tehsil", "tehsil_id",
+                    "kc", "kc_id", "mauza", "mauza_id", "pc", "pc_id",
+                )
+                data = {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "id": r["mauza_id"],
+                            "geometry": None,
+                            "properties": r,
+                        }
+                        for r in rows
+                    ],
+                }
+                return ApiResponse(
+                    status=status.HTTP_200_OK,
+                    message="Mauzas found.",
+                    data=data,
+                    http_status=status.HTTP_200_OK,
+                ).create_response()
+            # -----------------------------
             # List
             # -----------------------------
 
