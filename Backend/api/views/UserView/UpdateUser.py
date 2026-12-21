@@ -1,9 +1,13 @@
 from ..common_imports import *
+from rest_framework.permissions import IsAuthenticated
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from .UserPagePermissionView import IsSuperAdmin
 
 class UserUpdateView(viewsets.ViewSet):
     queryset = MyUser.objects.all()
     serializer_class = MyUserSerializer
-    permission_classes = [AllowAny]
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def update(self, request, *args, **kwargs):
         data = request.data

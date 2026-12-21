@@ -27,16 +27,37 @@ import {
   hasProjectDroneImagery,
   normalizeProjectId,
 } from "./tools/droneProjectConfig";
+import { hasPagePermission } from "../../services/userPermissions";
 
 const tools = [
-  { id: "layers", label: "Layers", icon: Layers },
-  { id: "filter", label: "Filter", icon: FilterIcon },
-  { id: "droneImagery", label: "Drone Analysis", icon: Drone },
-  { id: "droneVideos", label: "Drone Videos", icon: Video },
-  { id: "measurement", label: "Measurement", icon: Ruler },
-  { id: "basemaps", label: "Basemaps", icon: Globe2 },
-  { id: "flyTo", label: "Fly To", icon: Send },
-  { id: "import", label: "Import", icon: FileInput },
+  { id: "layers", permissionKey: "layers", label: "Layers", icon: Layers },
+  { id: "filter", permissionKey: "filter", label: "Filter", icon: FilterIcon },
+  {
+    id: "droneImagery",
+    permissionKey: "drone-analysis",
+    label: "Drone Analysis",
+    icon: Drone,
+  },
+  {
+    id: "droneVideos",
+    permissionKey: "drone-videos",
+    label: "Drone Videos",
+    icon: Video,
+  },
+  {
+    id: "measurement",
+    permissionKey: "measurement",
+    label: "Measurement",
+    icon: Ruler,
+  },
+  {
+    id: "basemaps",
+    permissionKey: "basemaps",
+    label: "Basemaps",
+    icon: Globe2,
+  },
+  { id: "flyTo", permissionKey: "fly-to", label: "Fly To", icon: Send },
+  { id: "import", permissionKey: "import", label: "Import", icon: FileInput },
 ];
 
 const TOOL_BUTTON_SIZE = 36;
@@ -52,6 +73,7 @@ export default function MetaverseLeftToolbar({
   setLayerVisibility,
   adminBoundaryVisibility,
   setAdminBoundaryVisibility,
+  pageAccess,
   rebuildAllLayers,
 }) {
   const navigate = useNavigate();
@@ -63,6 +85,15 @@ export default function MetaverseLeftToolbar({
   const selectedProjectId = normalizeProjectId(filters?.projectId);
   const selectedDroneConfig = getProjectDroneConfig(selectedProjectId);
   const droneImageryAvailable = hasProjectDroneImagery(selectedProjectId);
+  const canAccessTool = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `gis-metaverse::${permissionKey}`,
+    );
+  const visibleTools = tools.filter((tool) =>
+    canAccessTool(tool.permissionKey),
+  );
 
   // ── Project-aware disabled-state resolver ────────────────────────────────
   // Both Plot Filter and Drone Analysis depend on the project selected in the
@@ -130,7 +161,9 @@ export default function MetaverseLeftToolbar({
     return () => navigator.geolocation.clearWatch(watchId);
   }, [followEnabled, map]);
 
-  const activeToolIndex = tools.findIndex((tool) => tool.id === activeTool);
+  const activeToolIndex = visibleTools.findIndex(
+    (tool) => tool.id === activeTool,
+  );
 
   const handleToolExpandedChange = useCallback((toolId, isExpanded) => {
     setExpandedTool((current) => {
@@ -170,9 +203,13 @@ export default function MetaverseLeftToolbar({
       ? 12 + activeToolIndex * (TOOL_BUTTON_SIZE + TOOL_GAP)
       : 12;
 
-  const isLayersOpen = activeTool === "layers";
+  const isLayersOpen =
+    activeTool === "layers" && canAccessTool("layers");
 
   const handleToolClick = (toolId) => {
+    const tool = tools.find((item) => item.id === toolId);
+    if (!tool || !canAccessTool(tool.permissionKey)) return;
+
     // Guard disabled tools
     const toolState = getToolDisabledState(toolId);
     if (toolState.disabled) return;
@@ -188,7 +225,7 @@ export default function MetaverseLeftToolbar({
   return (
     <>
       <div className="absolute left-2 top-3 z-30 flex flex-col gap-1">
-        {tools.map((tool) => {
+        {visibleTools.map((tool) => {
           const Icon = tool.icon;
           const isActive = activeTool === tool.id;
           const toolState = getToolDisabledState(tool.id);
@@ -230,6 +267,7 @@ export default function MetaverseLeftToolbar({
           setLayerVisibility={setLayerVisibility}
           adminBoundaryVisibility={adminBoundaryVisibility}
           setAdminBoundaryVisibility={setAdminBoundaryVisibility}
+          pageAccess={pageAccess}
         />
       </div>
 
@@ -243,9 +281,12 @@ export default function MetaverseLeftToolbar({
         style={{
           top:
             window.innerWidth >= 640
-              ? `${12 + tools.findIndex((tool) => tool.id === "import") * (TOOL_BUTTON_SIZE + TOOL_GAP)}px`
+              ? `${12 + visibleTools.findIndex((tool) => tool.id === "import") * (TOOL_BUTTON_SIZE + TOOL_GAP)}px`
               : undefined,
-          display: activeTool === "import" ? "block" : "none",
+          display:
+            activeTool === "import" && canAccessTool("import")
+              ? "block"
+              : "none",
         }}
       >
         <Import
@@ -255,7 +296,10 @@ export default function MetaverseLeftToolbar({
         />
       </div>
 
-      {activeTool && activeTool !== "layers" && activeTool !== "import" && (
+      {activeTool &&
+        activeTool !== "layers" &&
+        activeTool !== "import" &&
+        visibleTools.some((tool) => tool.id === activeTool) && (
         <div
           className={`absolute bottom-0 left-0 right-0 rounded-md border border-[#13593f] bg-[#06291f] text-white shadow-2xl sm:bottom-auto sm:left-14 ${
             activeTool === "basemaps" ? "sm:w-[440px]" : "sm:w-[320px]"
@@ -301,6 +345,12 @@ export default function MetaverseLeftToolbar({
                 filters={filters}
                 projectConfig={selectedDroneConfig}
                 onExpandedChange={handleDroneImageryExpandedChange}
+                canAccessTimeLapse={canAccessTool(
+                  "drone-analysis::time-lapse",
+                )}
+                canAccessChangeDetection={canAccessTool(
+                  "drone-analysis::change-detection",
+                )}
               />
             </>
           )}

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Building2, Layers, Upload, X } from "lucide-react";
 import { ThreeDLayerManager, ThreeDBIMModel } from "./Society3DLayers";
 import Society3DModelUploadPanel from "./Society3DModelUploadPanel";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 // Hook — true when viewport width is below the sm breakpoint (640 px)
 function useIsMobile() {
@@ -48,15 +50,41 @@ export default function Society3DLeftToolbar({
   onFlyToModel,
   onRemoveModel,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const permissionPageKey = "society-3d-upload";
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `${permissionPageKey}::${permissionKey}`,
+    );
+  const visibleTools = tools.filter((tool) =>
+    canAccess(
+      tool.id === "layers"
+        ? "layer-manager"
+        : tool.id === "bim"
+          ? "bim-model"
+          : "upload-model",
+    ),
+  );
   const isMobile = useIsMobile();
   
-  const activeToolIndex = tools.findIndex((tool) => tool.id === activePanel);
+  const activeToolIndex = visibleTools.findIndex(
+    (tool) => tool.id === activePanel,
+  );
   const panelTop =
     activeToolIndex >= 0
       ? TOOLBAR_TOP + activeToolIndex * (TOOL_BUTTON_SIZE + TOOL_GAP)
       : TOOLBAR_TOP;
 
   const handleToolClick = (toolId) => {
+    const permissionKey =
+      toolId === "layers"
+        ? "layer-manager"
+        : toolId === "bim"
+          ? "bim-model"
+          : "upload-model";
+    if (!canAccess(permissionKey)) return;
     setActivePanel((prev) => (prev === toolId ? null : toolId));
   };
 
@@ -75,7 +103,7 @@ export default function Society3DLeftToolbar({
           ? 'bottom-3 left-1/2 -translate-x-1/2 flex-row' 
           : 'left-2 top-5 flex-col'
       } flex gap-1`}>
-        {tools.map((tool) => {
+        {visibleTools.map((tool) => {
           const Icon = tool.icon;
           const isActive = activePanel === tool.id;
 
@@ -112,7 +140,7 @@ export default function Society3DLeftToolbar({
         )}
       </div>
 
-      {activePanel && (
+      {visibleTools.some((tool) => tool.id === activePanel) && (
         <>
           {/* Mobile backdrop overlay */}
           {isMobile && (
@@ -153,6 +181,7 @@ export default function Society3DLeftToolbar({
                 basemap={basemap}
                 setBasemap={setBasemap}
                 selectedProject={selectedProject}
+                permissionPageKey={permissionPageKey}
                 onClose={() => setActivePanel(null)}
               />
             )}

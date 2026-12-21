@@ -4,6 +4,8 @@ import { Navigate, Routes, Route } from "react-router-dom";
 import MainLayout from "./layouts/MainLayout";
 import AreaLayout from "./layouts/AreaLayout";
 import ProtectedRoute from "./pages/Auth/ProtectedRoute";
+import SuperAdminRoute from "./pages/Auth/SuperAdminRoute";
+import PagePermissionRoute from "./pages/Auth/PagePermissionRoute";
 
 import Login from "./pages/Auth/Login";
 import Register from "./pages/Auth/Register";
@@ -36,6 +38,7 @@ import PlotDetails from "./pages/AdminDashboard/Admin/PlotDetails";
 import TransferPlotData from "./pages/AdminDashboard/Admin/TransferPlotData";
 import Transfers from "./pages/AdminDashboard/Admin/Transfers";
 import SimpleAdminPage from "./pages/AdminDashboard/Admin/SimpleAdminPage";
+import UserPermissions from "./pages/AdminDashboard/Admin/UserPermissions";
 import AdminKMZLogs from "./pages/AdminDashboard/Admin/KMZMapLogs";
 
 // ============================================================
@@ -75,28 +78,74 @@ const AppRoutes = () => {
           {/* ====================================================
               ADMIN DASHBOARD
              ==================================================== */}
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route
+            path="/dashboard"
+            element={
+              <PagePermissionRoute pageKey="dashboard">
+                <Dashboard />
+              </PagePermissionRoute>
+            }
+          />
 
           {/* ====================================================
               DATA MANAGEMENT
              ==================================================== */}
-          <Route path="/data-management" element={<DataManagement />} />
-          <Route path="/data-management/import" element={<ShapefileImport />} />
+          <Route
+            path="/data-management"
+            element={
+              <PagePermissionRoute pageKey="data-management">
+                <DataManagement />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/data-management/import"
+            element={
+              <PagePermissionRoute pageKey="data-management">
+                <ShapefileImport />
+              </PagePermissionRoute>
+            }
+          />
 
           {/* ====================================================
               PLOT MANAGEMENT
              ==================================================== */}
-          <Route path="/plot-management" element={<PlotManagement />} />
-          <Route path="/plot-management/details" element={<PlotDetails />} />
+          <Route
+            path="/plot-management"
+            element={
+              <PagePermissionRoute pageKey="plot-management">
+                <PlotManagement />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/plot-management/details"
+            element={
+              <PagePermissionRoute pageKey="plot-management">
+                <PlotDetails />
+              </PagePermissionRoute>
+            }
+          />
           <Route
             path="/plot-management/transfer"
-            element={<TransferPlotData />}
+            element={
+              <PagePermissionRoute pageKey="plot-management">
+                <TransferPlotData />
+              </PagePermissionRoute>
+            }
           />
 
           {/* ====================================================
               TRANSFERS
              ==================================================== */}
-          <Route path="/transfers" element={<Transfers />} />
+          <Route
+            path="/transfers"
+            element={
+              <PagePermissionRoute pageKey="transfers">
+                <Transfers />
+              </PagePermissionRoute>
+            }
+          />
 
           {/* ====================================================
               ADMIN PLACEHOLDER PAGES
@@ -104,59 +153,156 @@ const AppRoutes = () => {
           <Route
             path="/reports"
             element={
-              <SimpleAdminPage
-                title="Reports"
-                description="View and manage RUDA GIS reports."
-              />
-            }
-          />
-          <Route
-            path="/users"
-            element={
-              <SimpleAdminPage
-                title="Users"
-                description="Manage administration portal users and access."
-              />
+              <PagePermissionRoute pageKey="reports">
+                <SimpleAdminPage
+                  title="Reports"
+                  description="View and manage RUDA GIS reports."
+                />
+              </PagePermissionRoute>
             }
           />
           <Route
             path="/settings"
             element={
-              <SimpleAdminPage
-                title="Settings"
-                description="Manage RUDA GIS administration settings."
-              />
+              <PagePermissionRoute pageKey="settings">
+                <SimpleAdminPage
+                  title="Settings"
+                  description="Manage RUDA GIS administration settings."
+                />
+              </PagePermissionRoute>
             }
           />
-          <Route path="/kmz-logs" element={<AdminKMZLogs />} />
-          <Route path="/kmz-map-logs" element={<AdminKMZLogs />} />
+          <Route element={<SuperAdminRoute />}>
+            <Route
+              path="/user-permissions"
+              element={<UserPermissions />}
+            />
+            <Route
+              path="/users"
+              element={<Navigate to="/user-permissions" replace />}
+            />
+          </Route>
+          <Route
+            path="/kmz-logs"
+            element={
+              <PagePermissionRoute pageKey="kmz-logs">
+                <AdminKMZLogs />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/kmz-map-logs"
+            element={
+              <PagePermissionRoute pageKey="kmz-logs">
+                <AdminKMZLogs />
+              </PagePermissionRoute>
+            }
+          />
 
           {/* ====================================================
               EXISTING APPLICATION ROUTES
              ==================================================== */}
-          <Route path="/demarcation" element={<Demarcation />} />
-          <Route path="/Mapview" element={<MapPage />} />
-          <Route path="/cadastral-map" element={<MapPage />} />
-          <Route path="/society-map" element={<SocietyMapPage />} />
-          <Route path="/society-3d" element={<Society3DMapPage />} />
-          <Route path="/gis-metaverse" element={<MetaverseDashboard />} />
+          <Route
+            path="/demarcation"
+            element={
+              <PagePermissionRoute pageKey="demarcation">
+                <Demarcation />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/Mapview"
+            element={
+              <PagePermissionRoute pageKey="cadastral-map">
+                <MapPage />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/cadastral-map"
+            element={
+              <PagePermissionRoute pageKey="cadastral-map">
+                <MapPage />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/society-map"
+            element={
+              <PagePermissionRoute pageKey="society-map">
+                <SocietyMapPage />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/society-3d"
+            element={
+              <PagePermissionRoute pageKey="society-3d">
+                <Society3DMapPage />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/gis-metaverse"
+            element={
+              <PagePermissionRoute pageKey="gis-metaverse">
+                <MetaverseDashboard />
+              </PagePermissionRoute>
+            }
+          />
           <Route
             path="/gis-metaverse/kmz-logs"
-            element={<MetaverseKMZLogs />}
+            element={
+              <PagePermissionRoute pageKey="gis-metaverse">
+                <MetaverseKMZLogs />
+              </PagePermissionRoute>
+            }
           />
-          <Route path="/virtual-tour" element={<VirtualTourPage />} />
-          <Route path="/flyto-dashboard" element={<FlyToDashboard />} />
-          <Route path="/masterplan" element={<MasterPlanDashboard />} />
+          <Route
+            path="/virtual-tour"
+            element={
+              <PagePermissionRoute pageKey="virtual-tour">
+                <VirtualTourPage />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/flyto-dashboard"
+            element={
+              <PagePermissionRoute pageKey="flyto-dashboard">
+                <FlyToDashboard />
+              </PagePermissionRoute>
+            }
+          />
+          <Route
+            path="/masterplan"
+            element={
+              <PagePermissionRoute pageKey="masterplan">
+                <MasterPlanDashboard />
+              </PagePermissionRoute>
+            }
+          />
           <Route
             path="/society-3d-upload"
-            element={<Society3DMapUploadPage />}
+            element={
+              <PagePermissionRoute pageKey="society-3d-upload">
+                <Society3DMapUploadPage />
+              </PagePermissionRoute>
+            }
           />
 
           {/* ====================================================
               SHAPEFILE / ShapefileImport ROUTES
               The new Import Center links to these URLs.
              ==================================================== */}
-          <Route path="/area" element={<AreaLayout />}>
+          <Route
+            path="/area"
+            element={
+              <PagePermissionRoute pageKey="data-management">
+                <AreaLayout />
+              </PagePermissionRoute>
+            }
+          >
             <Route path="district" element={<District />} />
             <Route path="tehsil" element={<Tehsil />} />
             <Route path="mauza" element={<Mauza />} />

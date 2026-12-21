@@ -9,8 +9,11 @@ class UserCreateView(viewsets.ViewSet):
 
     def create(self, request):
         try:
+            registration_data = request.data.copy()
+            registration_data["role"] = "admin"
+
             # Validate incoming data
-            serializer = MyUserSerializer(data=request.data)
+            serializer = MyUserSerializer(data=registration_data)
             serializer.is_valid(raise_exception=True)
 
             # Save the user

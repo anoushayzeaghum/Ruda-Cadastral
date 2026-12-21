@@ -36,6 +36,21 @@ router.register(r"kmz-print-logs", KmzPrintLogViewSet, basename="kmz-print-log")
 router.register(r'create-user', UserCreateView, basename='create-user')
 router.register(r'login-user', UserLoginDashboardCreateView, basename='login-user')
 router.register(r'get-user', GetUserView, basename='get-user')
+router.register(
+    r'user-management',
+    UserManagementViewSet,
+    basename='user-management',
+)
+router.register(
+    r'user-roles',
+    UserRoleViewSet,
+    basename='user-roles',
+)
+router.register(
+    r'user-permissions',
+    UserPagePermissionViewSet,
+    basename='user-permissions',
+)
 router.register(r'update-user', UserUpdateView, basename='update-user')
 
 #--------------------------------- District View ---------------------------------

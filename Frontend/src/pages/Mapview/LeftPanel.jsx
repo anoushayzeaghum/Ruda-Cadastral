@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   Layers,
   Wrench,
@@ -16,6 +16,8 @@ import RasterData from "./Layers/RasterData.jsx";
 import BaseMap from "./Layers/BaseMap.jsx";
 import MapImport from "./Import/MapImport.jsx";
 import { normalizePossessionLandTypes } from "./LayerManager/PossessionLandLayer.js";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 import RudaBoundaryAttribute from "./AttributeTable/RudaBoundaries/RudaBoundaryAttribute";
 import ProposedRoadAttribute from "./AttributeTable/RudaBoundaries/ProposedRoadAttribute";
@@ -75,6 +77,13 @@ export default function LeftPanel({
   drawAOIStatus = {},
   onImportedAOI = () => {},
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `cadastral-map::${permissionKey}`,
+    );
   const [activePanel, setActivePanel] = useState("");
   const initializedOpacityKeysRef = useRef(new Set());
   const [openAttributeTables, setOpenAttributeTables] = useState({});
@@ -529,60 +538,72 @@ export default function LeftPanel({
         } flex items-start gap-1.5 sm:gap-2`}
       >
         <div className="pointer-events-auto flex gap-1 sm:flex-col sm:gap-1">
-          <PanelIcon
-            title="Layer Manager"
-            active={activePanel === "layers"}
-            onClick={() =>
-              setActivePanel(activePanel === "layers" ? "" : "layers")
-            }
-            icon={<Layers size={15} className="sm:hidden" />}
-            iconLg={<Layers size={18} className="hidden sm:block" />}
-          />
-          <PanelIcon
-            title="Toolbox"
-            active={activePanel === "toolbox"}
-            onClick={() =>
-              setActivePanel(activePanel === "toolbox" ? "" : "toolbox")
-            }
-            icon={<Wrench size={15} className="sm:hidden" />}
-            iconLg={<Wrench size={18} className="hidden sm:block" />}
-          />
-          <PanelIcon
-            title="Draw AOI"
-            active={activePanel === "drawAOI"}
-            onClick={() =>
-              setActivePanel(activePanel === "drawAOI" ? "" : "drawAOI")
-            }
-            icon={<Pentagon size={15} className="sm:hidden" />}
-            iconLg={<Pentagon size={18} className="hidden sm:block" />}
-          />
-          <PanelIcon
-            title="Raster Data"
-            active={activePanel === "rasterData"}
-            onClick={() =>
-              setActivePanel(activePanel === "rasterData" ? "" : "rasterData")
-            }
-            icon={<ImageIcon size={15} className="sm:hidden" />}
-            iconLg={<ImageIcon size={18} className="hidden sm:block" />}
-          />
-          <PanelIcon
-            title="Basemap"
-            active={activePanel === "basemap"}
-            onClick={() =>
-              setActivePanel(activePanel === "basemap" ? "" : "basemap")
-            }
-            icon={<Satellite size={15} className="sm:hidden" />}
-            iconLg={<Satellite size={18} className="hidden sm:block" />}
-          />
-          <PanelIcon
-            title="Import Data"
-            active={activePanel === "importData"}
-            onClick={() =>
-              setActivePanel(activePanel === "importData" ? "" : "importData")
-            }
-            icon={<Upload size={15} className="sm:hidden" />}
-            iconLg={<Upload size={18} className="hidden sm:block" />}
-          />
+          {canAccess("layer-manager") ? (
+            <PanelIcon
+              title="Layer Manager"
+              active={activePanel === "layers"}
+              onClick={() =>
+                setActivePanel(activePanel === "layers" ? "" : "layers")
+              }
+              icon={<Layers size={15} className="sm:hidden" />}
+              iconLg={<Layers size={18} className="hidden sm:block" />}
+            />
+          ) : null}
+          {canAccess("toolbox") ? (
+            <PanelIcon
+              title="Toolbox"
+              active={activePanel === "toolbox"}
+              onClick={() =>
+                setActivePanel(activePanel === "toolbox" ? "" : "toolbox")
+              }
+              icon={<Wrench size={15} className="sm:hidden" />}
+              iconLg={<Wrench size={18} className="hidden sm:block" />}
+            />
+          ) : null}
+          {canAccess("draw-aoi") ? (
+            <PanelIcon
+              title="Draw AOI"
+              active={activePanel === "drawAOI"}
+              onClick={() =>
+                setActivePanel(activePanel === "drawAOI" ? "" : "drawAOI")
+              }
+              icon={<Pentagon size={15} className="sm:hidden" />}
+              iconLg={<Pentagon size={18} className="hidden sm:block" />}
+            />
+          ) : null}
+          {canAccess("raster-data") ? (
+            <PanelIcon
+              title="Raster Data"
+              active={activePanel === "rasterData"}
+              onClick={() =>
+                setActivePanel(activePanel === "rasterData" ? "" : "rasterData")
+              }
+              icon={<ImageIcon size={15} className="sm:hidden" />}
+              iconLg={<ImageIcon size={18} className="hidden sm:block" />}
+            />
+          ) : null}
+          {canAccess("basemap") ? (
+            <PanelIcon
+              title="Basemap"
+              active={activePanel === "basemap"}
+              onClick={() =>
+                setActivePanel(activePanel === "basemap" ? "" : "basemap")
+              }
+              icon={<Satellite size={15} className="sm:hidden" />}
+              iconLg={<Satellite size={18} className="hidden sm:block" />}
+            />
+          ) : null}
+          {canAccess("import-data") ? (
+            <PanelIcon
+              title="Import Data"
+              active={activePanel === "importData"}
+              onClick={() =>
+                setActivePanel(activePanel === "importData" ? "" : "importData")
+              }
+              icon={<Upload size={15} className="sm:hidden" />}
+              iconLg={<Upload size={18} className="hidden sm:block" />}
+            />
+          ) : null}
           {/* Close button for mobile - only shown when a panel is active */}
           {isMobile && activePanel && (
             <PanelIcon
@@ -597,36 +618,39 @@ export default function LeftPanel({
       </div>
 
       {/* Prominent multiple Khasra selection control */}
-      <div
-        className={`pointer-events-auto absolute z-50 ${
-          isMobile
-            ? "bottom-14 left-1/2 -translate-x-1/2"
-            : "bottom-4 left-1.5 sm:left-3"
-        }`}
-      >
-        <div className="flex items-center gap-2 rounded-md border border-[#13593f] bg-[#031a14]/95 px-2.5 py-2 text-white shadow-xl backdrop-blur-sm">
-          <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold sm:text-xs">
-            <ListChecks size={16} className="text-[#9be37b]" />
-            <span className="whitespace-nowrap">Select Multiple Khasra:</span>
+      {canAccess("multiple-khasra-selection") ? (
+        <div
+          className={`pointer-events-auto absolute z-50 ${
+            isMobile
+              ? "bottom-14 left-1/2 -translate-x-1/2"
+              : "bottom-4 left-1.5 sm:left-3"
+          }`}
+        >
+          <div className="flex items-center gap-2 rounded-md border border-[#13593f] bg-[#031a14]/95 px-2.5 py-2 text-white shadow-xl backdrop-blur-sm">
+            <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold sm:text-xs">
+              <ListChecks size={16} className="text-[#9be37b]" />
+              <span className="whitespace-nowrap">
+                Select Multiple Khasra:
+              </span>
+            </div>
+            <select
+              value={multiSelectionMode ? "enabled" : "disabled"}
+              onChange={(event) =>
+                onMultiSelectionModeChange(event.target.value === "enabled")
+              }
+              aria-label="Multiple Khasra selection status"
+              className={`h-8 min-w-[104px] cursor-pointer rounded border px-2 text-[11px] font-semibold outline-none transition focus:ring-2 focus:ring-[#9be37b]/60 ${
+                multiSelectionMode
+                  ? "border-[#9be37b] bg-[#0f5132] text-white"
+                  : "border-white/25 bg-white text-slate-800"
+              }`}
+            >
+              <option value="disabled">Disabled</option>
+              <option value="enabled">Enabled</option>
+            </select>
           </div>
-
-          <select
-            value={multiSelectionMode ? "enabled" : "disabled"}
-            onChange={(event) =>
-              onMultiSelectionModeChange(event.target.value === "enabled")
-            }
-            aria-label="Multiple Khasra selection status"
-            className={`h-8 min-w-[104px] cursor-pointer rounded border px-2 text-[11px] font-semibold outline-none transition focus:ring-2 focus:ring-[#9be37b]/60 ${
-              multiSelectionMode
-                ? "border-[#9be37b] bg-[#0f5132] text-white"
-                : "border-white/25 bg-white text-slate-800"
-            }`}
-          >
-            <option value="disabled">Disabled</option>
-            <option value="enabled">Enabled</option>
-          </select>
         </div>
-      </div>
+      ) : null}
 
       <div className="pointer-events-auto">
         {openAttributeTables.rudaBoundary && (
@@ -767,7 +791,7 @@ export default function LeftPanel({
                 <div className="h-1 w-10 rounded-full bg-white/30" />
               </div>
             )}
-            {activePanel === "layers" && (
+            {activePanel === "layers" && canAccess("layer-manager") && (
               <Panel title="Layer Manager" onClose={() => setActivePanel("")}>
                 <LayerManager
                   isMobile={isMobile}
@@ -801,7 +825,7 @@ export default function LeftPanel({
               </Panel>
             )}
 
-            {activePanel === "toolbox" && (
+            {activePanel === "toolbox" && canAccess("toolbox") && (
               <Toolbox
                 map={map}
                 isMobile={isMobile}
@@ -809,7 +833,7 @@ export default function LeftPanel({
               />
             )}
 
-            {activePanel === "drawAOI" && (
+            {activePanel === "drawAOI" && canAccess("draw-aoi") && (
               <DrawAOI
                 isMobile={isMobile}
                 onClose={() => setActivePanel("")}
@@ -821,13 +845,13 @@ export default function LeftPanel({
               />
             )}
 
-            {activePanel === "basemap" && (
+            {activePanel === "basemap" && canAccess("basemap") && (
               <Panel title="Basemap" onClose={() => setActivePanel("")}>
                 <BaseMap basemap={basemap} setBasemap={setBasemap} />
               </Panel>
             )}
 
-            {activePanel === "rasterData" && (
+            {activePanel === "rasterData" && canAccess("raster-data") && (
               <Panel title="Raster Data" onClose={() => setActivePanel("")}>
                 <RasterData
                   isMobile={isMobile}
@@ -839,7 +863,7 @@ export default function LeftPanel({
               </Panel>
             )}
 
-            {activePanel === "importData" && (
+            {activePanel === "importData" && canAccess("import-data") && (
               <MapImport
                 map={map}
                 onClose={() => setActivePanel("")}

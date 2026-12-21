@@ -61,11 +61,8 @@ class MyUserManager(BaseUserManager):
 # --------------------------------------------------------
 
 class MyUser(AbstractBaseUser, PermissionsMixin):
-
-    ROLE_CHOICES = (
-        ("super_admin", "Super Admin"),
-        ("admin", "Admin"),
-    )
+    SUPER_ADMIN_ROLE = "super_admin"
+    DEFAULT_ROLE = "admin"
 
     email = models.EmailField(max_length=255, unique=True)
 
@@ -75,8 +72,7 @@ class MyUser(AbstractBaseUser, PermissionsMixin):
 
     role = models.CharField(
         max_length=20,
-        choices=ROLE_CHOICES,
-        default="super_admin"
+        default=DEFAULT_ROLE,
     )
 
     country = models.CharField(max_length=200, null=True, blank=True)
@@ -111,6 +107,28 @@ class MyUser(AbstractBaseUser, PermissionsMixin):
             "refresh": str(refresh),
             "access": str(refresh.access_token)
         }
+
+
+class UserRole(models.Model):
+    key = models.SlugField(max_length=20, primary_key=True)
+    name = models.CharField(max_length=100, unique=True)
+    is_system = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+
+class UserPagePermission(models.Model):
+    user = models.OneToOneField(
+        MyUser,
+        on_delete=models.CASCADE,
+        related_name="page_permission",
+    )
+    page_permissions = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Page permissions for {self.user.email}"
 
 
 User = get_user_model()

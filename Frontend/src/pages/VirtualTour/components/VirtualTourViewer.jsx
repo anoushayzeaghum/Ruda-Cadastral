@@ -4,7 +4,7 @@
  * Root UI shell. Orchestrates all overlay components around the Marzipano canvas.
  * Does NOT touch panorama tile paths or Marzipano initialisation logic.
  */
-import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useContext, useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { getSceneById } from '../data/tourData';
 import useMarzipanoViewer from '../hooks/useMarzipanoViewer';
 import TourLoadingScreen from './TourLoadingScreen';
@@ -13,6 +13,8 @@ import HotspotInfoPanel  from './HotspotInfoPanel';
 import HelpOverlay, { shouldShowHelp } from './HelpOverlay';
 import SceneGallery      from './SceneGallery';
 import ModernTourChrome  from './ModernTourChrome';
+import { PagePermissionContext } from '../../Auth/PagePermissionContext';
+import { hasPagePermission } from '../../../services/userPermissions';
 
 /* ── Error banner ──────────────────────────────────────────────────────────── */
 function ErrorBanner({ message }) {
@@ -38,6 +40,17 @@ function Toast({ message }) {
 
 /* ── Main component ─────────────────────────────────────────────────────────── */
 export default function VirtualTourViewer() {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = useCallback(
+    (permissionKey) =>
+      pageAccess?.isSuperAdmin === true ||
+      hasPagePermission(
+        pageAccess?.permissions,
+        `virtual-tour::${permissionKey}`,
+      ),
+    [pageAccess],
+  );
+  const canViewInformation = canAccess("information");
   const panoRef = useRef(null);
 
   const [isLoading,        setIsLoading]        = useState(true);
@@ -56,7 +69,12 @@ export default function VirtualTourViewer() {
       window.history.replaceState(null, '', `?${p.toString()}`);
       setActivePanel(null);
     }, []),
-    onInfoHotspot:    useCallback((hs) => setActivePanel(hs), []),
+    onInfoHotspot: useCallback(
+      (hs) => {
+        if (canViewInformation) setActivePanel(hs);
+      },
+      [canViewInformation],
+    ),
     onLoadingChange:  useCallback((v) => setIsLoading(v), []),
     onError:          useCallback((msg) => { setErrorMessage(msg); setIsLoading(false); }, []),
     onTransitionChange: useCallback((v) => setTransitionActive(v), []),
@@ -137,6 +155,7 @@ export default function VirtualTourViewer() {
           onPrev={switchToPrev}
           onNext={switchToNext}
           onOpenGallery={() => setGalleryOpen(true)}
+          canAccessGallery={canAccess("gallery")}
           onOpenHelp={() => setShowHelp(true)}
         />
 
@@ -159,22 +178,54 @@ export default function VirtualTourViewer() {
           onToggleGyroscope={toggleGyroscope}
           onGallery={() => setGalleryOpen((v) => !v)}
           onInfo={openTourInfo}
+          canAccessGallery={canAccess("gallery")}
+          canAccessInformation={canViewInformation}
+          canAccessFullscreen={canAccess("fullscreen")}
+          canAccessMoreControls={
+            canAccess("more-controls") &&
+            [
+              "motion",
+              "auto-rotate",
+              "zoom-in",
+              "zoom-out",
+              "reset-view",
+              "pan-up",
+              "pan-down",
+              "pan-left",
+              "pan-right",
+            ].some((key) => canAccess(`more-controls::${key}`))
+          }
+          canAccessControls={{
+            motion: canAccess("more-controls::motion"),
+            autoRotate: canAccess("more-controls::auto-rotate"),
+            zoomIn: canAccess("more-controls::zoom-in"),
+            zoomOut: canAccess("more-controls::zoom-out"),
+            resetView: canAccess("more-controls::reset-view"),
+            panUp: canAccess("more-controls::pan-up"),
+            panDown: canAccess("more-controls::pan-down"),
+            panLeft: canAccess("more-controls::pan-left"),
+            panRight: canAccess("more-controls::pan-right"),
+          }}
         />
 
         {/* Gallery bottom-sheet */}
-        <SceneGallery
-          isOpen={galleryOpen}
-          currentSceneId={currentSceneId}
-          onClose={() => setGalleryOpen(false)}
-          onSceneSelect={switchSceneById}
-        />
+        {canAccess("gallery") ? (
+          <SceneGallery
+            isOpen={galleryOpen}
+            currentSceneId={currentSceneId}
+            onClose={() => setGalleryOpen(false)}
+            onSceneSelect={switchSceneById}
+          />
+        ) : null}
 
         {/* Info panel */}
-        <HotspotInfoPanel
-          hotspot={activePanel}
-          isOpen={!!activePanel}
-          onClose={() => setActivePanel(null)}
-        />
+        {canViewInformation ? (
+          <HotspotInfoPanel
+            hotspot={activePanel}
+            isOpen={!!activePanel}
+            onClose={() => setActivePanel(null)}
+          />
+        ) : null}
 
         {/* Help overlay */}
         <HelpOverlay

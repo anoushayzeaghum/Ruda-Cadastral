@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -16,6 +17,8 @@ import MapPanel from "./MapPanel";
 import PieChart from "./PieChart";
 import BarChart from "./BarChart";
 import { STAT_GROUPS } from "./dashboardData";
+import { PagePermissionContext } from "../../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../../services/userPermissions";
 
 const coverageStats = [
   ["Districts", "2", Building2, "bg-emerald-50 text-emerald-600"],
@@ -38,6 +41,7 @@ const quickActions = [
     Layers3,
     "/data-management",
     "bg-emerald-50 text-emerald-500",
+    "data-management",
   ],
   [
     "Open Plot Details",
@@ -45,6 +49,7 @@ const quickActions = [
     SquareStack,
     "/plot-management/details",
     "bg-emerald-50 text-emerald-500",
+    "plot-management::plot-explorer",
   ],
   [
     "Create Transfer",
@@ -52,6 +57,7 @@ const quickActions = [
     ArrowRightLeft,
     "/plot-management/transfer",
     "bg-emerald-50 text-emerald-500",
+    "plot-management::transfer-plot-data",
   ],
 ];
 
@@ -115,6 +121,16 @@ function StatGroup({ title, stats }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `dashboard::${permissionKey}`,
+    );
+  const visibleQuickActions = quickActions.filter((action) =>
+    canAccess(action[5]),
+  );
 
   return (
     <AdminPage contentClassName="bg-[#f4f6f8] dark:bg-[#08110d]">
@@ -130,13 +146,13 @@ export default function Dashboard() {
             </p>
           </div>
 
-          <button
+          {canAccess("data-management") ? <button
             onClick={() => navigate("/data-management/import")}
             className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-[#11965a] px-3.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#0d874f]"
           >
             <Download size={15} />
             Import Shapefile
-          </button>
+          </button> : null}
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
@@ -155,7 +171,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {quickActions.map(([title, text, Icon, path, tone], index) => (
+            {visibleQuickActions.map(([title, text, Icon, path, tone], index) => (
               <button
                 key={title}
                 onClick={() => navigate(path)}

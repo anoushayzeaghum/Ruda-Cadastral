@@ -60,7 +60,13 @@ function Brand({ onClick }) {
   );
 }
 
-function SceneCard({ scene, sceneNumber, totalScenes, onGallery }) {
+function SceneCard({
+  scene,
+  sceneNumber,
+  totalScenes,
+  onGallery,
+  canAccessGallery,
+}) {
   const thumbSrc = getTourThumbnailUrl(scene.id);
   const date     = formatDate(scene.captureDate || TOUR_DATA.captureDate);
 
@@ -86,7 +92,7 @@ function SceneCard({ scene, sceneNumber, totalScenes, onGallery }) {
 
         <div className="vt-scene-card__footer">
           <span className="vt-scene-card__date">{date}</span>
-          <button
+          {canAccessGallery ? <button
             type="button"
             className="vt-scene-card__all-btn"
             onClick={onGallery}
@@ -94,7 +100,7 @@ function SceneCard({ scene, sceneNumber, totalScenes, onGallery }) {
           >
             <GalleryOpenIcon />
             All Locations
-          </button>
+          </button> : null}
         </div>
       </div>
     </div>
@@ -142,6 +148,7 @@ export default function ModernTourChrome({
   onPrev,
   onNext,
   onOpenGallery,
+  canAccessGallery = true,
 }) {
   const navigate = useNavigate();
 
@@ -167,6 +174,7 @@ export default function ModernTourChrome({
         sceneNumber={sceneNum}
         totalScenes={allScenes.length}
         onGallery={onOpenGallery}
+        canAccessGallery={canAccessGallery}
       />
 
       {/* ── Bottom-center navigator ──────────────────── */}

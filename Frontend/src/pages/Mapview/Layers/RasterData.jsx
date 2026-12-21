@@ -1,7 +1,10 @@
 import { ChevronDown } from "lucide-react";
+import { useContext } from "react";
+import { PagePermissionContext } from "../../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../../services/userPermissions";
 
 const RASTER_DATA_LAYERS = [
-  { key: "mussaviLayer", label: "Massavi" },
+  { key: "mussaviLayer", permissionKey: "massavi", label: "Massavi" },
 ];
 
 export default function RasterData({
@@ -11,6 +14,16 @@ export default function RasterData({
   toggleLayer,
   updateLayer,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const visibleRasterLayers = RASTER_DATA_LAYERS.filter(
+    (item) =>
+      pageAccess?.isSuperAdmin === true ||
+      hasPagePermission(
+        pageAccess?.permissions,
+        `cadastral-map::raster-data::${item.permissionKey}`,
+      ),
+  );
+
   return (
     <div
       className="overflow-y-auto px-3 pb-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
@@ -28,11 +41,11 @@ export default function RasterData({
         </div>
 
         <div className="overflow-hidden rounded-md border border-[#0c3d2d] bg-[#06291f] shadow-sm">
-          {RASTER_DATA_LAYERS.map((item, index) => (
+          {visibleRasterLayers.map((item, index) => (
             <div
               key={item.key}
               className={`bg-[#06291f] px-2.5 py-2 ${
-                index === RASTER_DATA_LAYERS.length - 1
+                index === visibleRasterLayers.length - 1
                   ? ""
                   : "border-b border-[#0c3d2d]"
               }`}

@@ -1,4 +1,7 @@
+import { useContext } from "react";
 import { Layers, X } from "lucide-react";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 // Reuse the shared RUDA Master Plan layer component — no copy, no override.
 import RUDAMasterPlan from "../GISMetaverse/tools/Layers/RUDAMasterPlan";
@@ -26,7 +29,12 @@ export default function MasterPlanLeftToolbar({
   layerVisibility,  // eslint-disable-line no-unused-vars
   setLayerVisibility, // eslint-disable-line no-unused-vars
 }) {
-  const activeToolIndex = TOOL_ITEMS.findIndex(
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccessLayers =
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(pageAccess?.permissions, "masterplan::layers");
+  const visibleTools = canAccessLayers ? TOOL_ITEMS : [];
+  const activeToolIndex = visibleTools.findIndex(
     (tool) => tool.id === activeTool,
   );
 
@@ -35,9 +43,10 @@ export default function MasterPlanLeftToolbar({
       ? 12 + activeToolIndex * (TOOL_BUTTON_SIZE + TOOL_GAP)
       : 12;
 
-  const isLayersOpen = activeTool === "layers";
+  const isLayersOpen = activeTool === "layers" && canAccessLayers;
 
   const handleToolClick = (toolId) => {
+    if (toolId === "layers" && !canAccessLayers) return;
     setActiveTool((previous) =>
       previous === toolId ? null : toolId,
     );
@@ -47,7 +56,7 @@ export default function MasterPlanLeftToolbar({
     <>
       {/* ── Toolbar button strip ─────────────────────────────────────── */}
       <div className="absolute left-2 top-3 z-30 flex flex-col gap-1">
-        {TOOL_ITEMS.map((tool) => {
+        {visibleTools.map((tool) => {
           const Icon = tool.icon;
           const isActive = activeTool === tool.id;
 
@@ -99,7 +108,7 @@ export default function MasterPlanLeftToolbar({
         />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <RUDAMasterPlan map={map} />
+          <RUDAMasterPlan map={map} permissionRootKey="masterplan" />
         </div>
       </div>
     </>
