@@ -317,14 +317,14 @@ export const PERMISSION_PAGES = PAGE_PERMISSION_GROUPS.flatMap(
 
 export const getStoredUser = () => {
   try {
-    return JSON.parse(localStorage.getItem("user") || "{}");
+    return JSON.parse(sessionStorage.getItem("user") || "{}");
   } catch {
     return {};
   }
 };
 
 const authConfig = () => {
-  const token = localStorage.getItem("accessToken");
+  const token = sessionStorage.getItem("accessToken");
   if (!token) {
     throw new Error("Your session has expired. Please sign in again.");
   }

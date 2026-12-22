@@ -1,20 +1,19 @@
 import { Bell, Home, LogOut, Menu, Moon, Search, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import rudaFirmLogo from "../../../assets/Rudafirm.png";
+import { clearAuthStorage } from "../../../services/authStorage";
 
 export default function Header({ darkMode, setDarkMode, toggleSidebar }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+    clearAuthStorage();
     navigate("/login");
   };
 
   let userName = "Admin User";
   try {
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const user = JSON.parse(sessionStorage.getItem("user") || "{}");
     userName = user?.name || user?.full_name || user?.username || userName;
   } catch (_) {
     // Keep the safe default when localStorage has a non-JSON user value.

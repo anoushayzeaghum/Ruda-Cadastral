@@ -985,7 +985,7 @@ export const getExistingDrainsGeoJSON = async () => {
 // Keep authentication scoped to this protected endpoint; existing map APIs
 // retain their current behavior and VITE_API_BASE_URL configuration.
 export const getLandRecords = async ({ mauza_id, khasra_gid, signal }) => {
-  const token = localStorage.getItem("accessToken");
+  const token = sessionStorage.getItem("accessToken");
   if (!token) {
     const error = new Error("Please sign in to view ownership records.");
     error.response = { status: 401 };

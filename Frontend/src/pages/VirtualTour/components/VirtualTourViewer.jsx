@@ -4,13 +4,13 @@
  * Root UI shell. Orchestrates all overlay components around the Marzipano canvas.
  * Does NOT touch panorama tile paths or Marzipano initialisation logic.
  */
-import React, { useContext, useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useContext, useRef, useState, useCallback, useMemo } from 'react';
 import { getSceneById } from '../data/tourData';
 import useMarzipanoViewer from '../hooks/useMarzipanoViewer';
 import TourLoadingScreen from './TourLoadingScreen';
 import ViewerControls    from './ViewerControls';
 import HotspotInfoPanel  from './HotspotInfoPanel';
-import HelpOverlay, { shouldShowHelp } from './HelpOverlay';
+import HelpOverlay from './HelpOverlay';
 import SceneGallery      from './SceneGallery';
 import ModernTourChrome  from './ModernTourChrome';
 import { PagePermissionContext } from '../../Auth/PagePermissionContext';
@@ -56,7 +56,7 @@ export default function VirtualTourViewer() {
   const [isLoading,        setIsLoading]        = useState(true);
   const [errorMessage,     setErrorMessage]      = useState('');
   const [galleryOpen,      setGalleryOpen]       = useState(false);
-  const [showHelp,         setShowHelp]          = useState(false);
+  const [showHelp,         setShowHelp]         = useState(true);
   const [activePanel,      setActivePanel]       = useState(null);   // info hotspot data
   const [transitionActive, setTransitionActive]  = useState(false);
 
@@ -87,8 +87,6 @@ export default function VirtualTourViewer() {
     isGyroscopeEnabled,
     gyroMessage,
     switchSceneById,
-    switchToNext,
-    switchToPrev,
     toggleAutorotate,
     resetView,
     toggleFullscreen,
@@ -102,14 +100,6 @@ export default function VirtualTourViewer() {
   } = viewer;
 
   const currentScene = useMemo(() => getSceneById(currentSceneId), [currentSceneId]);
-
-  /* ── Show help once ── */
-  useEffect(() => {
-    if (shouldShowHelp()) {
-      const t = setTimeout(() => setShowHelp(true), 900);
-      return () => clearTimeout(t);
-    }
-  }, []);
 
   /* ── Open scene info panel ── */
   const openTourInfo = useCallback(() => {
@@ -149,14 +139,11 @@ export default function VirtualTourViewer() {
       {/* ── UI Shell ── */}
       <div className="vt-shell">
 
-        {/* Top-left brand + scene card + scene nav + drag hint */}
+        {/* Panoramic brand and location navigation */}
         <ModernTourChrome
           currentScene={currentScene}
-          onPrev={switchToPrev}
-          onNext={switchToNext}
           onOpenGallery={() => setGalleryOpen(true)}
           canAccessGallery={canAccess("gallery")}
-          onOpenHelp={() => setShowHelp(true)}
         />
 
         {/* Unified viewer toolbar + d-pad (top-right + bottom-right) */}
@@ -229,7 +216,7 @@ export default function VirtualTourViewer() {
 
         {/* Help overlay */}
         <HelpOverlay
-          visible={showHelp}
+          visible={showHelp && !isLoading && !errorMessage}
           onDismiss={() => setShowHelp(false)}
         />
 

@@ -1,14 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-
-const AUTH_KEYS = ["accessToken", "refreshToken", "user", "sessionExpiresAt"];
-
-const clearAuth = () => {
-  AUTH_KEYS.forEach((key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  });
-};
+import { clearAuthStorage } from "../../services/authStorage";
 
 const getJwtExpiry = (token) => {
   if (!token) return 0;
@@ -30,10 +22,10 @@ const getJwtExpiry = (token) => {
 };
 
 const getSessionExpiry = () => {
-  const token = localStorage.getItem("accessToken");
+  const token = sessionStorage.getItem("accessToken");
   if (!token) return 0;
 
-  const clientExpiry = Number(localStorage.getItem("sessionExpiresAt") || 0);
+  const clientExpiry = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
 
   const jwtExpiry = getJwtExpiry(token);
 
@@ -45,11 +37,11 @@ const getSessionExpiry = () => {
 };
 
 const hasValidSession = () => {
-  const token = localStorage.getItem("accessToken");
+  const token = sessionStorage.getItem("accessToken");
   const expiresAt = getSessionExpiry();
 
   if (!token || !expiresAt || Date.now() >= expiresAt) {
-    clearAuth();
+    clearAuthStorage();
     return false;
   }
 
@@ -74,12 +66,11 @@ export default function ProtectedRoute() {
 
     if (remaining > 0) {
       expiryTimer = window.setTimeout(() => {
-        clearAuth();
+        clearAuthStorage();
         setAuthenticated(false);
       }, remaining + 100);
     }
 
-    // Keeps different browser tabs synchronized.
     window.addEventListener("storage", checkSession);
 
     return () => {

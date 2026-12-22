@@ -1,14 +1,13 @@
 import { Home, LogOut } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import rudaFirmLogo from "../../assets/Rudafirm.png";
+import { clearAuthStorage } from "../../services/authStorage";
 
 export default function MasterPlanHeader() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+    clearAuthStorage();
     navigate("/login", { replace: true });
   };
 

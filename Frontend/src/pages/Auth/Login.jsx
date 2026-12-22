@@ -5,19 +5,11 @@ import RudaLogo from "../../assets/RUDA L&M.png";
 import NespakLogo from "../../assets/Nespak.png";
 import GovtPunjabLogo from "../../assets/govtpunjab.png";
 import RudaFirmLogo from "../../assets/Rudafirm.png";
+import { clearAuthStorage } from "../../services/authStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const SESSION_DURATION_MS = 2 * 60 * 60 * 1000;
-
-const AUTH_KEYS = ["accessToken", "refreshToken", "user", "sessionExpiresAt"];
-
-const clearAuth = () => {
-  AUTH_KEYS.forEach((key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  });
-};
 
 const getJwtExpiry = (token) => {
   if (!token) return 0;
@@ -39,8 +31,8 @@ const getJwtExpiry = (token) => {
 };
 
 const hasValidStoredSession = () => {
-  const token = localStorage.getItem("accessToken");
-  const clientExpiry = Number(localStorage.getItem("sessionExpiresAt") || 0);
+  const token = sessionStorage.getItem("accessToken");
+  const clientExpiry = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
   const jwtExpiry = getJwtExpiry(token);
 
   const effectiveExpiry =
@@ -49,7 +41,7 @@ const hasValidStoredSession = () => {
       : clientExpiry || jwtExpiry;
 
   if (!token || !effectiveExpiry || Date.now() >= effectiveExpiry) {
-    clearAuth();
+    clearAuthStorage();
     return false;
   }
 
@@ -149,11 +141,11 @@ export default function Login() {
       const accessToken = auth.access || auth.token || "";
       const refreshToken = auth.refresh || "";
 
-      clearAuth();
+      clearAuthStorage();
 
-      localStorage.setItem("accessToken", accessToken);
-      localStorage.setItem("refreshToken", refreshToken);
-      localStorage.setItem(
+      sessionStorage.setItem("accessToken", accessToken);
+      sessionStorage.setItem("refreshToken", refreshToken);
+      sessionStorage.setItem(
         "user",
         JSON.stringify({
           id: auth.id,
@@ -165,8 +157,7 @@ export default function Login() {
         }),
       );
 
-      // Shared browser session: valid for 2 hours in every same-origin tab.
-      localStorage.setItem(
+      sessionStorage.setItem(
         "sessionExpiresAt",
         String(Date.now() + SESSION_DURATION_MS),
       );

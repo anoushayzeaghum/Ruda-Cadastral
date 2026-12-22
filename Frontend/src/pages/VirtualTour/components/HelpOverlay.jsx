@@ -1,66 +1,51 @@
 /**
  * HelpOverlay
  *
- * Elegant first-time welcome overlay.
- * Dismissal stored in localStorage — shows only once per browser.
- * sessionStorage flag used so it doesn't re-appear on scene change.
+ * First-visit welcome overlay; dismissal is persisted in localStorage.
  */
 import React, { useEffect } from 'react';
-
-const STORAGE_KEY = 'ruda-vt-help-dismissed';
+import RudaLogo from '../../../assets/RUDA L&M.png';
+import { TOUR_DATA } from '../data/tourData';
 
 const hints = [
   {
     icon: (
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="12" stroke="rgba(255,255,255,.18)" strokeWidth="1.5"/>
-        <path d="M8 14h12M16 10l4 4-4 4" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <path d="M13 17V9.5a2 2 0 0 1 4 0V16v-3a2 2 0 0 1 4 0v3-2a2 2 0 0 1 4 0v3-1a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-3a8 8 0 0 1-6-2.7l-4.1-4.6a2 2 0 0 1 3-2.7L13 25V17Z" transform="translate(-4 -2)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M8 9.5a9 9 0 0 1 13-7.9M21 1v5h-5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     ),
-    text: 'Drag to look around',
+    text: 'Click and drag to look around',
   },
   {
     icon: (
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="12" stroke="rgba(255,255,255,.18)" strokeWidth="1.5"/>
-        <circle cx="14" cy="14" r="5" stroke="#fff" strokeWidth="1.8"/>
-        <path d="M14 4v3M14 21v3M4 14h3M21 14h3" stroke="#fff" strokeWidth="1.8" strokeLinecap="round"/>
+      <svg width="40" height="34" viewBox="0 0 40 34" fill="none">
+        <rect x="1" y="1" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <rect x="14" y="1" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <rect x="27" y="1" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <rect x="1" y="14" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <rect x="14" y="14" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <rect x="27" y="14" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.5"/>
+        <path d="m20 4-3 3h2v3h2V7h2l-3-3ZM4 20h6m-2-2 2 2-2 2m25-2h-6m2-2-2 2 2 2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     ),
-    text: 'Scroll or pinch to zoom',
-  },
-  {
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="12" stroke="rgba(255,255,255,.18)" strokeWidth="1.5"/>
-        <circle cx="14" cy="14" r="4" fill="#fff" opacity=".9"/>
-        <circle cx="14" cy="14" r="8" stroke="#fff" strokeWidth="1.3" strokeDasharray="3 2"/>
-      </svg>
-    ),
-    text: 'Click hotspots to move',
-  },
-  {
-    icon: (
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-        <circle cx="14" cy="14" r="12" stroke="rgba(255,255,255,.18)" strokeWidth="1.5"/>
-        <circle cx="14" cy="14" r="7" stroke="#fff" strokeWidth="1.8"/>
-        <path d="M14 10v5M14 17v1" stroke="#fff" strokeWidth="1.8" strokeLinecap="round"/>
-      </svg>
-    ),
-    text: 'Tap ⓘ for location info',
+    text: 'Use arrow keys to explore',
   },
 ];
 
 export default function HelpOverlay({ visible, onDismiss }) {
   useEffect(() => {
     if (!visible) return;
-    const handler = (e) => { if (e.key === 'Escape') onDismiss?.(); };
+    const handler = (e) => {
+      if (e.key === 'Escape') {
+        onDismiss?.();
+      }
+    };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [visible, onDismiss]);
 
   const dismiss = () => {
-    localStorage.setItem(STORAGE_KEY, '1');
     onDismiss?.();
   };
 
@@ -69,17 +54,29 @@ export default function HelpOverlay({ visible, onDismiss }) {
       className={`vt-help${visible ? '' : ' vt-help--hidden'}`}
       role="dialog"
       aria-modal="true"
-      aria-label="How to navigate the virtual tour"
+      aria-label="Welcome to the RUDA virtual tour"
+      aria-hidden={!visible}
     >
       <div className="vt-help__card">
-        {/* Badge */}
-        <span className="vt-help__badge">RUDA Virtual Tour</span>
+        <button
+          type="button"
+          className="vt-help__close"
+          onClick={dismiss}
+          aria-label="Close welcome dialog"
+        >
+          ×
+        </button>
 
-        {/* Heading */}
-        <h2 className="vt-help__title">Explore in 360°</h2>
-        <p className="vt-help__sub">Navigate Chahar Bagh development sites from every angle.</p>
+        <img className="vt-help__logo" src={RudaLogo} alt="RUDA" />
 
-        {/* Hints grid */}
+        <div className="vt-help__welcome">
+          <span>Welcome to</span>
+          <h2 className="vt-help__title"><strong>360°</strong> Virtual Tour</h2>
+        </div>
+        <p className="vt-help__sub">
+          Discover {TOUR_DATA.society.name} from every angle.
+        </p>
+
         <div className="vt-help__hints">
           {hints.map((h) => (
             <div key={h.text} className="vt-help__hint">
@@ -88,20 +85,18 @@ export default function HelpOverlay({ visible, onDismiss }) {
             </div>
           ))}
         </div>
+        <p className="vt-help__note">
+          Scroll or pinch to zoom · Select a marker to visit another location
+        </p>
 
-        {/* CTA */}
         <button
           className="vt-help__cta"
           onClick={dismiss}
-          autoFocus
           aria-label="Start exploring the virtual tour"
         >
-          Start Exploring
+          Start exploring
         </button>
       </div>
     </div>
   );
 }
-
-/** Call before rendering to check if the overlay should show */
-export const shouldShowHelp = () => !localStorage.getItem(STORAGE_KEY);

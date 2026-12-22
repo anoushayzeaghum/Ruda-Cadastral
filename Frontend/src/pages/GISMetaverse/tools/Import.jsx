@@ -2921,7 +2921,7 @@ export default function Import({ map, filters, onClose }) {
 
       const printedBy = (() => {
         try {
-          const user = JSON.parse(localStorage.getItem("user") || "null");
+          const user = JSON.parse(sessionStorage.getItem("user") || "null");
           return user?.full_name || user?.name || user?.email || "";
         } catch {
           return "";

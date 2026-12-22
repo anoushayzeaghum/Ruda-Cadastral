@@ -4,6 +4,10 @@ import NespakLogo from "../../assets/Nespak.png";
 import RudaFooterLogo from "../../assets/Ruda.png";
 import GopLogo from "../../assets/govtpunjab.png";
 import {
+  clearAuthStorage,
+  clearPersistentAuthStorage,
+} from "../../services/authStorage";
+import {
   Map,
   BarChart3,
   Box,
@@ -801,12 +805,16 @@ export default function LandingPage() {
   // The landing page is public. Every RUDA application is entered through
   // the login page so authentication happens immediately before opening it.
 
+  useEffect(() => {
+    clearPersistentAuthStorage();
+  }, []);
+
   const openProtectedApp = ({ route, externalUrl }) => {
     const redirectTo = externalUrl || route;
     if (!redirectTo) return;
 
-    const accessToken = localStorage.getItem("accessToken");
-    const expiresAt = Number(localStorage.getItem("sessionExpiresAt") || 0);
+    const accessToken = sessionStorage.getItem("accessToken");
+    const expiresAt = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
 
     const hasActiveSession = Boolean(accessToken) && expiresAt > Date.now();
 
@@ -815,18 +823,17 @@ export default function LandingPage() {
         ? redirectTo
         : new URL(redirectTo, window.location.origin).toString();
 
-      window.open(targetUrl, "_blank", "noopener,noreferrer");
+      if (externalUrl) {
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
+      } else {
+        window.open(targetUrl, "_blank");
+      }
       return;
     }
 
     // Remove stale authentication before showing login.
     if (accessToken || expiresAt) {
-      ["accessToken", "refreshToken", "user", "sessionExpiresAt"].forEach(
-        (key) => {
-          localStorage.removeItem(key);
-          sessionStorage.removeItem(key);
-        },
-      );
+      clearAuthStorage();
     }
 
     const loginUrl = new URL("/login", window.location.origin);

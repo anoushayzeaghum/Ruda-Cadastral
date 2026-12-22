@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import rudaFirmLogo from "../../assets/Rudafirm.png";
 import { PRINT_EVENTS, dispatchPrintEvent } from "./Printing/PrintEvents";
 import PrintTitleModal from "./Printing/PrintTitleModal";
+import { clearAuthStorage } from "../../services/authStorage";
 
 export default function Header() {
   const navigate = useNavigate();
@@ -160,9 +161,7 @@ export default function Header() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+    clearAuthStorage();
 
     navigate("/login", { replace: true });
   };
