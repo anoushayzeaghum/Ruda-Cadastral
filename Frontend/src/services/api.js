@@ -1018,3 +1018,65 @@ export const getLandRecords = async ({ mauza_id, khasra_gid, signal }) => {
     })),
   };
 };
+
+// GIS-verified ownership polygons use their own primary-key namespace.
+const ownershipAuthHeaders = () => {
+  const token = localStorage.getItem("accessToken");
+  if (!token) {
+    const error = new Error("Please sign in to view ownership records.");
+    error.response = { status: 401 };
+    throw error;
+  }
+  return { Authorization: `Bearer ${token}` };
+};
+
+export const getOwnershipPolygons = async (mauzaId, { signal } = {}) => {
+  const features = [];
+  const seenIds = new Set();
+  for (let page = 1; page <= 10000; page += 1) {
+    const res = await API.get("/land-record-polygons/", {
+      params: { mauza_id: mauzaId, page, page_size: 250 },
+      headers: ownershipAuthHeaders(), signal,
+    });
+    const data = extractPayload(res);
+    if (data?.type !== "FeatureCollection" || !Array.isArray(data.features) ||
+        typeof data.has_next !== "boolean" || Number(data.page) !== page) {
+      throw new Error("Invalid ownership polygon response.");
+    }
+    for (const feature of data.features) {
+      const props = feature?.properties || {};
+      const id = props.land_record_id;
+      if (feature?.type !== "Feature" || !/^[1-9][0-9]*$/.test(String(id ?? "")) ||
+          String(props.mauza_id) !== String(mauzaId) || seenIds.has(String(id))) {
+        throw new Error("Invalid or duplicated ownership polygon identifier.");
+      }
+      seenIds.add(String(id));
+      features.push({ ...feature, properties: { ...props,
+        _ownership_polygon: true,
+        khasra: props.khasra_no,
+        join_shp: props.khasra_no,
+      }});
+    }
+    if (!data.has_next) return { type: "FeatureCollection", features };
+    if (data.features.length === 0) throw new Error("Incomplete ownership polygon pagination.");
+  }
+  throw new Error("Ownership polygon pagination limit exceeded.");
+};
+
+export const getOwnershipPolygonDetail = async ({ mauzaId, recordId, signal }) => {
+  if (!/^[1-9][0-9]*$/.test(String(mauzaId ?? "")) ||
+      !/^[1-9][0-9]*$/.test(String(recordId ?? ""))) {
+    throw new Error("Invalid ownership polygon selection.");
+  }
+  const res = await API.get(`/land-record-polygons/${encodeURIComponent(recordId)}/`, {
+    params: { mauza_id: mauzaId }, headers: ownershipAuthHeaders(), signal,
+  });
+  const data = extractPayload(res);
+  if (!data || String(data.id) !== String(recordId) ||
+      String(data.mauza_id) !== String(mauzaId) ||
+      !["available", "unavailable"].includes(data.ownership_status) ||
+      (data.ownership_text != null && typeof data.ownership_text !== "string")) {
+    throw new Error("Unexpected ownership polygon response.");
+  }
+  return data;
+};

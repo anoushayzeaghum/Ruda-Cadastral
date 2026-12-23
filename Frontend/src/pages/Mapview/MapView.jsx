@@ -1,3 +1,4 @@
+import { isSameOwnershipMauza } from "./ownershipMauzaMatch.mjs";
 import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -6,6 +7,7 @@ import {
   getTehsilBoundary,
   getMauzaBoundary,
   getKhasras,
+  getOwnershipPolygons,
   getMurabbas,
   getSquares,
   getAcres,
@@ -2968,14 +2970,56 @@ export default function MapView({
         delete currentGeojson.current.khasra;
         reportLoadedFeatures(emptyFeatureCollection(), "khasra");
 
-        const geojson = await getCachedGeoJSON(
-          `khasras:${mauzaSelectionKey}`,
-          () =>
-            loadSelectedMauzaGeoJSON({
-              verifiedLoader: getKhasras,
-              unverifiedLoader: getRudaKhasras,
-            }),
-        );
+        // Ownership features have their own primary keys. Load them as the
+        // selectable map features so the detail API receives the correct ID.
+        const loadOwnership = async (mauzaId, verified) => {
+          let ownership;
+          try {
+            ownership = await getOwnershipPolygons(mauzaId);
+          } catch (err) {
+            const status = err?.response?.status;
+            if (![401, 403, 404].includes(status)) throw err;
+            if (!cancelled) setError(status === 401
+              ? "Sign in to load GIS ownership polygons. Showing the existing Khasra layer."
+              : status === 403
+                ? "Your account cannot load GIS ownership polygons. Showing the existing Khasra layer."
+                : "The GIS ownership API is unavailable. Showing the existing Khasra layer.");
+            return verified ? getKhasras(mauzaId) : getRudaKhasras(mauzaId);
+          }
+          if (!ownership.features.length) {
+            return verified ? getKhasras(mauzaId) : getRudaKhasras(mauzaId);
+          }
+          if (verified) {
+            // Verified and RUDA Mauza IDs come from separate tables. Compare
+            // name and administrative IDs before connecting their records.
+            const [verifiedBoundary, rudaBoundary] = await Promise.all([
+              getMauzaBoundary(mauzaId), getRudaMauzas(mauzaId),
+            ]);
+            const a = verifiedBoundary?.features || [];
+            const b = rudaBoundary?.features || [];
+            const expectedDistrict = String(a[0]?.properties?.dist_id ?? a[0]?.properties?.district_id ?? "");
+            const expectedTehsil = String(a[0]?.properties?.tehsil_id ?? "");
+            const ownershipMatches = ownership.features.every((feature) =>
+              String(feature.properties?.dist_id ?? "") === expectedDistrict &&
+              String(feature.properties?.tehsil_id ?? "") === expectedTehsil,
+            );
+            if (a.length !== 1 || b.length !== 1 || !isSameOwnershipMauza(a[0], b[0], mauzaId) || !ownershipMatches) {
+              if (!cancelled) setError("Ownership Mauza could not be matched safely. Showing the existing Khasra layer; verify the Mauza name, district and tehsil IDs.");
+              return getKhasras(mauzaId);
+            }
+          }
+          return ownership;
+        };
+
+        // Avoid caching authentication failures or stale ownership results.
+        const geojson = await loadSelectedMauzaGeoJSON({
+          verifiedLoader: (mauzaId) => loadOwnership(mauzaId, true),
+          // In both mode use the ordinary RUDA layer for the second source;
+          // the ownership layer has already been loaded for the verified side.
+          unverifiedLoader: (mauzaId) => boundaryStatus === "both"
+            ? getRudaKhasras(mauzaId)
+            : loadOwnership(mauzaId, false),
+        });
 
         if (cancelled) return;
 

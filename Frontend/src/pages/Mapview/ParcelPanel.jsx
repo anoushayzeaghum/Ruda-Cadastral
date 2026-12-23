@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getLandRecords } from "../../services/api";
+import { getLandRecords, getOwnershipPolygonDetail } from "../../services/api";
+import { parseOwnershipText } from "./ownershipText.mjs";
 import {
   MapPin,
   FileText,
@@ -79,6 +80,9 @@ export default function ParcelPanel({
   selectedMauzas = [],
 }) {
   const [activeTab, setActiveTab] = useState("parcelInfo");
+  // For this ownership screen, person_area is interpreted as acres as
+  // requested. If the data provider supplies a different source unit,
+  // update the mapping rather than silently changing the unit.
   const [isExportingCSV, setIsExportingCSV] = useState(false);
   const [csvExportMessage, setCsvExportMessage] = useState("");
   const [csvExportFailed, setCsvExportFailed] = useState(false);
@@ -119,6 +123,7 @@ export default function ParcelPanel({
   const isFieldVerified = verificationStatus === "verified";
   const canExportOwnershipCSV =
     isOpen &&
+    !ownershipProps._ownership_polygon &&
     ownershipProps._layerType === "khasra" &&
     verificationStatus === "verified" &&
     boundaryStatus !== "unverified" &&
@@ -518,7 +523,39 @@ const formatCNIC = (value) => {
   return possiblyRounded ? `${formatted} (verify digits)` : formatted;
 };
 
-// Export the six visible ownership columns first, followed by parcel metadata
+// Convert the owner.person_area source value (treated here as acres)
+// into three INDEPENDENT equivalent totals. This is NOT the traditional
+// mixed-unit decomposition that can display 3600-00-00 for 450 acres.
+// 1 acre = 8 Kanal = 160 Marla = 43,560 square feet.
+const getPersonAreaEquivalents = (value) => {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const raw = String(value).trim().replace(/,/g, "");
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) return null;
+  const acres = Number(raw);
+  if (!Number.isFinite(acres) || acres < 0) return null;
+
+  const kanal = acres * 8;
+  const marla = acres * 160;
+  const squareFeet = acres * 43560;
+  if (![kanal, marla, squareFeet].every(Number.isFinite)) return null;
+  // Round to two decimals only for presentation, never mutate API values.
+  return { kanal, marla, squareFeet };
+};
+
+const formatAreaEquivalent = (value) => {
+  if (!Number.isFinite(value)) return "N/A";
+  const rounded = Number(value.toFixed(2));
+  // A minimum width of two digits makes zero visibly distinct from missing.
+  return rounded.toLocaleString("en-US", { useGrouping: false, minimumIntegerDigits: 2, maximumFractionDigits: 2 });
+};
+
+const formatPersonAreaKMSqFt = (value) => {
+  const totals = getPersonAreaEquivalents(value);
+  if (!totals) return "N/A";
+  return [totals.kanal, totals.marla, totals.squareFeet].map(formatAreaEquivalent).join("-");
+};
+
+// Export the visible ownership columns first, followed by parcel metadata
 // and every additional field returned in any owner row by the API. This does
 // not invent or fetch fields that the authorized backend chose not to return.
 const buildOwnershipCSV = (result, { mauzaName, parcelProperties = {}, mauzaId, khasraGid, joinShp }) => {
@@ -545,6 +582,11 @@ const buildOwnershipCSV = (result, { mauzaName, parcelProperties = {}, mauzaId, 
     ["Khewat No.", (owner) => owner.khewat_no],
     ["Owner Name", (owner) => [owner.first_name, owner.last_name].filter((value) => value != null && String(value).trim()).join(" ")],
     ["Person Area", (owner) => owner.person_area],
+    ["K-M-Sq.Ft", (owner) => formatPersonAreaKMSqFt(owner.person_area)],
+    ["Kanal (total)", (owner) => { const units = getPersonAreaEquivalents(owner.person_area); return units ? formatAreaEquivalent(units.kanal) : "N/A"; }],
+    ["Marla (total)", (owner) => { const units = getPersonAreaEquivalents(owner.person_area); return units ? formatAreaEquivalent(units.marla) : "N/A"; }],
+    ["Sq.Ft (total)", (owner) => { const units = getPersonAreaEquivalents(owner.person_area); return units ? formatAreaEquivalent(units.squareFeet) : "N/A"; }],
+    ["Person Area Unit (assumed)", () => "Acres"],
     ["Mobile No.", (owner) => owner.mobileNo],
     ["CNIC No.", (owner) => owner.nic == null || owner.nic === "" ? "" : formatCNIC(owner.nic)],
     ["Mauza", csvMauzaName],
@@ -591,7 +633,7 @@ const downloadOwnershipCSV = (csv, filename) => {
 
 // Mounted only while the Ownership tab is open. The parent key resets this
 // component on parcel changes, so old owners can never flash on a new parcel.
-function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
+function LegacyOwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
   const props = parcel?.properties || {};
   const mauzaId = String(props.mauza_id ?? "").trim();
   const gid = String(props.gid ?? parcel?.id ?? "").trim();
@@ -662,6 +704,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
     <section className="space-y-3" aria-label="Land ownership records">
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
         <h3 className="text-sm font-semibold text-[#0f3d2e]">Land Ownership Records</h3>
+        
         <div className="grid grid-cols-2 gap-3">
           <InfoBlock label="Mauza" value={props.mauza ?? props.mauza_name ?? "N/A"} />
           <InfoBlock label="Mauza ID" value={mauzaId || "N/A"} />
@@ -691,7 +734,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
               <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
-                    {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "Mobile No.", "CNIC No."].map(label => (
+                    {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "K-M-Sq.Ft", "Mobile No.", "CNIC No."].map(label => (
                       <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>
                     ))}
                   </tr>
@@ -703,6 +746,7 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.khewat_no)}</td>
                       <td className="px-3 py-2 min-w-[150px] break-words">{ownerName(owner)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.person_area)}</td>
+                      <td className="px-3 py-2 font-medium text-[#0f3d2e] whitespace-nowrap" title="Total Kanal – Total Marla – Total Square Feet; calculated independently from Person Area (acres)">{formatPersonAreaKMSqFt(owner.person_area)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{displayValue(owner.mobileNo)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatCNIC(owner.nic)}</td>
                     </tr>
@@ -711,10 +755,86 @@ function OwnershipDetails({ parcel, verificationStatus, boundaryStatus }) {
               </table>
             </div>
           ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
+          <p className="text-[11px] text-slate-500">K-M-Sq.Ft shows three complete area equivalents: total Kanal – total Marla – total square feet. Example: 450 acres = 3600-72000-19602000. A source value of 0 correctly converts to 00-00-00; missing values display N/A. The CSV also includes each unit in a separate column.</p>
           <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns</p>
           <p className="text-[11px] text-slate-500">Owner names are reported by the land-record service and are not independently verified identities.</p>
         </>
       )}
+    </section>
+  );
+}
+
+
+// Imported ownership polygons carry their own ID; never use a legacy Khasra gid.
+const isOwnershipPolygon = (value) => value === true || value === 1 || value === "true" || value === "1";
+
+function OwnershipDetails(props) {
+  if (isOwnershipPolygon(props.parcel?.properties?._ownership_polygon)) return <GeoOwnershipDetails {...props} />;
+  return <LegacyOwnershipDetails {...props} />;
+}
+
+function GeoOwnershipDetails({ parcel }) {
+  const props = parcel?.properties || {};
+  const mauzaId = String(props.mauza_id ?? "").trim();
+  const recordId = String(props.land_record_id ?? "").trim();
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  // The GIS ownership polygon is the selected feature itself, not an inferred
+  // match to an unverified cadastral polygon. Legacy-layer safeguards remain.
+  const valid = props._layerType === "khasra" && isOwnershipPolygon(props._ownership_polygon) &&
+    /^[1-9][0-9]*$/.test(mauzaId) && /^[1-9][0-9]*$/.test(recordId);
+  useEffect(() => {
+    if (!valid) return undefined;
+    const controller = new AbortController();
+    setResult(null); setError("");
+    getOwnershipPolygonDetail({ mauzaId, recordId, signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setResult(data); })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        const status = err?.response?.status;
+        setError(status === 401 ? "Please sign in again to view ownership records." :
+          status === 403 ? "Your account is not authorized to view full ownership details." :
+          status === 404 ? "The selected ownership polygon was not found for this Mauza." :
+          "Unable to load ownership records. Please try again.");
+      });
+    return () => controller.abort();
+  }, [mauzaId, recordId, valid, attempt]);
+  const parsed = parseOwnershipText(result?.ownership_text);
+  const display = (v) => { const s = String(v ?? "").trim(); return !s || s === "-" || s.toUpperCase() === "NULL" ? "N/A" : s; };
+  return (
+    <section className="space-y-3" aria-label="Land ownership records">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-[#0f3d2e]">Land Ownership Records</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <InfoBlock label="Mauza" value={result?.mouza || props.mauza || "N/A"} />
+          <InfoBlock label="Mauza ID" value={mauzaId || "N/A"} />
+          <InfoBlock label="Khasra No." value={result?.khasra_no || props.khasra_no || "N/A"} />
+          <InfoBlock label="Ownership polygon ID" value={recordId || "N/A"} />
+        </div>
+      </div>
+      {props._verification_status !== "verified" && <p className="text-xs text-amber-800">The selected boundary mode is unverified. Ownership is shown from the selected GIS ownership polygon; confirm its cadastral relationship before use.</p>}
+      {!valid ? <p role="status">Select an ownership polygon to view its records.</p> :
+       error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+         <p>{error}</p><button type="button" className="mt-2 rounded-md border border-red-300 px-3 py-1" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+       </div> : !result ? <p role="status">Loading ownership records…</p> :
+       result.ownership_status === "unavailable" || !String(result.ownership_text || "").trim() ?
+         <p role="status">Ownership record unavailable for this Khasra.</p> :
+       !parsed.valid ? <div className="text-xs space-y-2"><p role="status">This ownership text could not be reliably separated into columns. Original text is shown for review.</p><pre className="whitespace-pre-wrap break-words">{result.ownership_text}</pre></div> :
+       <><p className="text-xs text-slate-600">{parsed.rows.length} source entries</p>
+         <div className="max-w-full overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table; scroll horizontally">
+          <table className="w-full min-w-[720px] text-left text-xs"><thead className="bg-slate-100 text-slate-700"><tr>
+           {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "Mobile No.", "CNIC No."].map(label => <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>)}
+          </tr></thead><tbody className="divide-y divide-slate-200">
+          {parsed.rows.map((row, index) => <tr key={index} className="hover:bg-slate-50 align-top">
+            <td className="px-3 py-2 whitespace-nowrap">{display(result.khasra_no)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{display(row.khewat)}</td>
+            <td className="px-3 py-2 min-w-[150px] break-words" dir="auto">{display(row.name)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{display(row.area)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{display(row.mobile)}</td>
+            <td className="px-3 py-2 whitespace-nowrap">{display(row.nic)}</td>
+          </tr>)}
+          </tbody></table></div><p className="text-[11px] text-slate-500">Areas and owner names are shown as supplied; ownership relationships require source verification.</p></>}
     </section>
   );
 }

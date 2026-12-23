@@ -2841,3 +2841,27 @@ class LandRecord(models.Model):
     class Meta:
         managed = False
         db_table = "land_record"
+
+
+class GeoLandRecord(models.Model):
+    """Read-only mapping to the GIS-verified ownership polygon table."""
+    id = models.IntegerField(primary_key=True)
+    geometry = gis_models.GeometryField(db_column="geom", srid=4326, null=True)
+    district = models.TextField(db_column="District", null=True, blank=True)
+    tehsil = models.TextField(db_column="Tehsil", null=True, blank=True)
+    mouza = models.TextField(db_column="Mouza", null=True, blank=True)
+    square = models.IntegerField(db_column="Square", null=True, blank=True)
+    khasra = models.IntegerField(db_column="Khasra", null=True, blank=True)
+    sub_khasra = models.IntegerField(db_column="Sub_khasra", null=True, blank=True)
+    remarks = models.TextField(db_column="Remarks", null=True, blank=True)
+    khasra_no = models.TextField(db_column="Khasra_No", null=True, blank=True)
+    khasra_id = models.IntegerField(db_column="Khasra_Id", null=True, blank=True)
+    khewat_id = models.IntegerField(db_column="Khewat_Id", null=True, blank=True)
+    owner_data = models.TextField(db_column="Sorted_Owner_Data", null=True, blank=True)
+    mauza_id = models.IntegerField(db_column="MauzaId", null=True, blank=True)
+    dist_id = models.IntegerField(db_column="dist_id", null=True, blank=True)
+    tehsil_id = models.IntegerField(db_column="tehsil_id", null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "land_record_gujjar_import"

@@ -1950,3 +1950,15 @@ class LandRecordSerializer(serializers.ModelSerializer):
             "khewat_no", "person_area", "mobileNo", "nic",
         )
         read_only_fields = fields
+
+
+class GeoLandRecordDetailSerializer(serializers.ModelSerializer):
+    """Ownership text is only serialized after the view's superuser check."""
+    ownership_text = serializers.CharField(source="owner_data", read_only=True, allow_null=True)
+
+    class Meta:
+        model = GeoLandRecord
+        fields = ("id", "mauza_id", "dist_id", "tehsil_id", "district", "tehsil",
+                  "mouza", "square", "khasra", "sub_khasra", "khasra_no",
+                  "khasra_id", "khewat_id", "remarks", "ownership_text")
+        read_only_fields = fields

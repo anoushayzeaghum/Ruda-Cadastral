@@ -3,6 +3,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from api.views import *
 from api.views.LandRecord.ListLandRecord import ListLandRecordView
+from api.views.LandRecord.GeoLandRecord import GeoLandRecordViewSet
 from api.views.RudaMasterPlan import *
 from api.views.GISMetaverse import *
 
@@ -29,6 +30,7 @@ from api.views.RudaMasterPlan.RudaNotifiedPhasesBoundary import (
 
 router = DefaultRouter()
 router.register(r"land-records", ListLandRecordView, basename="land-records")
+router.register(r"land-record-polygons", GeoLandRecordViewSet, basename="land-record-polygons")
 
 router.register(r"kmz-print-logs", KmzPrintLogViewSet, basename="kmz-print-log")
 
