@@ -111,6 +111,10 @@ export default function useMarzipanoViewer({
       wrapper.setAttribute('tabindex', '0');
       wrapper.setAttribute('aria-label', `Preview ${targetName}`);
 
+      const label = document.createElement('span');
+      label.className = 'ruda-link-hotspot__label';
+      label.textContent = targetName;
+
       const pulse1 = document.createElement('div'); pulse1.className = 'ruda-link-hotspot__pulse ruda-link-hotspot__pulse--one';
       const pulse2 = document.createElement('div'); pulse2.className = 'ruda-link-hotspot__pulse ruda-link-hotspot__pulse--two';
       const arrow = document.createElement('div');
@@ -148,7 +152,7 @@ export default function useMarzipanoViewer({
       wrapper.addEventListener('keydown', (e) => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); openPreview(e); } });
       card.addEventListener('click', navigate);
       card.addEventListener('keydown', (e) => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); navigate(e); } });
-      wrapper.append(card, pulse1, pulse2, arrow);
+      wrapper.append(label, card, pulse1, pulse2, arrow);
       blockViewerEvents(wrapper);
       return wrapper;
     };

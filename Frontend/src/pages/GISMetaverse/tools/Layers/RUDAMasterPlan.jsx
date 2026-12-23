@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, Grid3X3 } from "lucide-react";
 import mapboxgl from "mapbox-gl";
@@ -141,12 +141,15 @@ import {
 } from "../../../../services/metaverseApi";
 import InlineLayerLegend from "./_InlineLayerLegend";
 import { lineLegend, polygonLegend } from "./_legendUtils";
+import { PagePermissionContext } from "../../../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../../../services/userPermissions";
 
 // The Projects layer represents the same dataset used by MetaverseSubHeader.
 // Keep this distinct from the single selected-project boundary under PROJECT.
 const RUDA_MASTER_PLAN_GROUPS = [
   {
     key: "projectsGroup",
+    permissionKey: "projects",
     label: "Projects",
     standalone: true,
     children: [
@@ -155,6 +158,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "masterPlanningBoundaryGroup",
+    permissionKey: "planning-boundary",
     label: "Planning Boundary",
     standalone: true,
     children: [
@@ -167,6 +171,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "masterPlanPhasesGroup",
+    permissionKey: "master-plan-phases",
     label: "Master Plan Phases",
     standalone: true,
     children: [
@@ -179,6 +184,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "mpPrincipleZoningNotifiedGroup",
+    permissionKey: "notified-principle-zoning",
     label: "MP Notified Principle Zoning",
     standalone: true,
     children: [
@@ -194,6 +200,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "principleLandUseZoningGroup",
+    permissionKey: "principle-land-use-zoning",
     label: "Principle Land Use Zoning",
     standalone: true,
     children: [
@@ -215,6 +222,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "cityLevelServicesGroup",
+    permissionKey: "city-level-services",
     label: "City Level Services",
     standalone: true,
     children: [
@@ -227,6 +235,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "proposedRoadsGroup",
+    permissionKey: "proposed-roads",
     label: "Proposed Roads",
     standalone: true,
     children: [
@@ -235,6 +244,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "klmToSaggianGroup",
+    permissionKey: "nha-proposed-road",
     label: "NHA Proposed Road",
     standalone: true,
     children: [
@@ -243,6 +253,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "precinctBoundaryGroup",
+    permissionKey: "precinct-boundary",
     label: "Precinct Boundary",
     standalone: true,
     children: [
@@ -255,6 +266,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
   },
   {
     key: "riverTrainingWorks",
+    permissionKey: "river-training-works",
     label: "River Training Works - RTW",
     children: [
       // { key: "rtwPackages", label: "RTW Packages", color: "#8b5cf6" },
@@ -274,6 +286,7 @@ const RUDA_MASTER_PLAN_GROUPS = [
 
   {
     key: "wwtp",
+    permissionKey: "wwtp",
     label: "WWTP",
     children: [
       // {
@@ -1082,7 +1095,20 @@ const extendBounds = (bounds, coords) => {
 
 const getFeatureCount = (geojson) => normalizeGeoJSON(geojson).features.length;
 
-export default function RUDAMasterPlan({ map }) {
+export default function RUDAMasterPlan({ map, permissionRootKey = null }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const visibleGroups = useMemo(() => {
+    if (!permissionRootKey || pageAccess?.isSuperAdmin === true) {
+      return RUDA_MASTER_PLAN_GROUPS;
+    }
+
+    return RUDA_MASTER_PLAN_GROUPS.filter((group) =>
+      hasPagePermission(
+        pageAccess?.permissions,
+        `${permissionRootKey}::layers::${group.permissionKey}`,
+      ),
+    );
+  }, [pageAccess, permissionRootKey]);
   const [open, setOpen] = useState(false);
   const [activeAttributeTable, setActiveAttributeTable] = useState(null);
   const [groupDropdowns, setGroupDropdowns] = useState(
@@ -1784,7 +1810,11 @@ export default function RUDAMasterPlan({ map }) {
     );
   };
 
-  const allLayerKeys = Object.keys(layerState);
+  const allLayerKeys = permissionRootKey
+    ? visibleGroups.flatMap((group) =>
+        group.children.map((layer) => layer.key),
+      )
+    : Object.keys(layerState);
   const allOn = allLayerKeys.every((k) => layerState[k]?.checked);
 
   const toggleAllRudaLayers = (e) => {
@@ -1866,7 +1896,7 @@ export default function RUDAMasterPlan({ map }) {
 
       {open && (
         <div className="mx-3 mb-3 rounded-sm border border-[#13593f]/40 bg-[#093024] p-2">
-          {RUDA_MASTER_PLAN_GROUPS.map((group) => {
+          {visibleGroups.map((group) => {
             if (group.standalone) {
               return (
                 <div key={group.key} className="mt-3 first:mt-1">

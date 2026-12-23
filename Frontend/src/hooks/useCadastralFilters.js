@@ -3,6 +3,7 @@ import {
   getDistricts,
   getTehsils,
   getMauzas,
+   getMauzaList,
 } from "../services/api";
 
 const sortByLabel = (items, key) =>
@@ -138,7 +139,7 @@ useEffect(() => {
 
       try {
         const responses = await Promise.all(
-          selectedTehsil.map((tehsil) => getMauzas(tehsil)),
+          selectedTehsil.map((tehsil) => getMauzaList(tehsil)),
         );
 
         const allFeatures = responses.flatMap((fc) => fc.features);

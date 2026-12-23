@@ -1,9 +1,13 @@
 from ..common_imports import *
+from rest_framework.permissions import IsAuthenticated
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from .UserPagePermissionView import IsSuperAdmin
 
 class GetUserView(viewsets.ViewSet):
     queryset = MyUser.objects.all()
     serializer_class = MyUserSerializer
-    permission_classes = [AllowAny]
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def list(self, request, *args, **kwargs):
         try:

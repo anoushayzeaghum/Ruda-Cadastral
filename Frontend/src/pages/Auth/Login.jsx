@@ -5,56 +5,14 @@ import RudaLogo from "../../assets/RUDA L&M.png";
 import NespakLogo from "../../assets/Nespak.png";
 import GovtPunjabLogo from "../../assets/govtpunjab.png";
 import RudaFirmLogo from "../../assets/Rudafirm.png";
+import {
+  clearAuthStorage,
+  hasValidAuthSession,
+} from "../../services/authStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const SESSION_DURATION_MS = 2 * 60 * 60 * 1000;
-
-const AUTH_KEYS = ["accessToken", "refreshToken", "user", "sessionExpiresAt"];
-
-const clearAuth = () => {
-  AUTH_KEYS.forEach((key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  });
-};
-
-const getJwtExpiry = (token) => {
-  if (!token) return 0;
-
-  try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return 0;
-
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-
-    const payload = JSON.parse(atob(padded));
-
-    return payload?.exp ? payload.exp * 1000 : 0;
-  } catch {
-    return 0;
-  }
-};
-
-const hasValidStoredSession = () => {
-  const token = localStorage.getItem("accessToken");
-  const clientExpiry = Number(localStorage.getItem("sessionExpiresAt") || 0);
-  const jwtExpiry = getJwtExpiry(token);
-
-  const effectiveExpiry =
-    clientExpiry && jwtExpiry
-      ? Math.min(clientExpiry, jwtExpiry)
-      : clientExpiry || jwtExpiry;
-
-  if (!token || !effectiveExpiry || Date.now() >= effectiveExpiry) {
-    clearAuth();
-    return false;
-  }
-
-  return true;
-};
 
 export default function Login() {
   const navigate = useNavigate();
@@ -81,7 +39,7 @@ export default function Login() {
   const officialVideoRef = useRef(null);
 
   useEffect(() => {
-    if (!hasValidStoredSession()) return;
+    if (!hasValidAuthSession()) return;
 
     if (redirectExternal) {
       window.location.replace(redirectTo);
@@ -149,11 +107,11 @@ export default function Login() {
       const accessToken = auth.access || auth.token || "";
       const refreshToken = auth.refresh || "";
 
-      clearAuth();
+      clearAuthStorage();
 
-      localStorage.setItem("accessToken", accessToken);
-      localStorage.setItem("refreshToken", refreshToken);
-      localStorage.setItem(
+      sessionStorage.setItem("accessToken", accessToken);
+      sessionStorage.setItem("refreshToken", refreshToken);
+      sessionStorage.setItem(
         "user",
         JSON.stringify({
           id: auth.id,
@@ -165,8 +123,7 @@ export default function Login() {
         }),
       );
 
-      // Shared browser session: valid for 2 hours in every same-origin tab.
-      localStorage.setItem(
+      sessionStorage.setItem(
         "sessionExpiresAt",
         String(Date.now() + SESSION_DURATION_MS),
       );

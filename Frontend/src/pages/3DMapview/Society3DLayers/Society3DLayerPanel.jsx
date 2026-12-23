@@ -5,11 +5,29 @@ import {
   Map,
   X,
 } from "lucide-react";
+import { useContext } from "react";
+import { PagePermissionContext } from "../../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../../services/userPermissions";
 
 const VECTOR_LAYERS = [
-  { key: "projectBoundary", label: "Project Boundary", icon: Building2 },
-  { key: "masterPlan", label: "Master Plan", icon: Map },
-  { key: "buildings3d", label: "3D Buildings", icon: Building2 },
+  {
+    key: "projectBoundary",
+    permissionKey: "project-boundary",
+    label: "Project Boundary",
+    icon: Building2,
+  },
+  {
+    key: "masterPlan",
+    permissionKey: "master-plan",
+    label: "Master Plan",
+    icon: Map,
+  },
+  {
+    key: "buildings3d",
+    permissionKey: "buildings-3d",
+    label: "3D Buildings",
+    icon: Building2,
+  },
 ];
 
 export default function Society3DLayerPanel({
@@ -18,8 +36,29 @@ export default function Society3DLayerPanel({
   basemap,
   setBasemap,
   selectedProject,
+  permissionPageKey = "society-3d",
   onClose,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `${permissionPageKey}::${permissionKey}`,
+    );
+  const hasProjectLayerPermissions = canAccess(
+    permissionPageKey === "society-3d"
+      ? "layer-manager::project-3d-layers"
+      : "layer-manager",
+  );
+  const visibleVectorLayers = VECTOR_LAYERS.filter((item) =>
+    canAccess(
+      permissionPageKey === "society-3d"
+        ? `layer-manager::project-3d-layers::${item.permissionKey}`
+        : `layer-manager::${item.permissionKey}`,
+    ),
+  );
+
   const updateLayer = (key, patch) => {
     setLayers((prev) => ({
       ...prev,
@@ -79,6 +118,7 @@ export default function Society3DLayerPanel({
         <div className="space-y-2 sm:space-y-3 overflow-y-auto p-3 sm:p-4"
           style={{ maxHeight: 'calc(70vh - 100px)' }}
         >
+          {canAccess("layer-manager::basemap") ? (
           <div className="rounded-md border border-[#13593f] bg-[#06291f] p-2 sm:p-3">
             <p className="mb-1.5 sm:mb-2 text-[11px] sm:text-[12px] font-semibold text-white/80">
               Basemap
@@ -100,14 +140,16 @@ export default function Society3DLayerPanel({
               ))}
             </div>
           </div>
+          ) : null}
 
+          {hasProjectLayerPermissions ? (
           <div className="overflow-hidden rounded-md border border-[#13593f]">
             <div className="border-b border-[#0c3d2d] bg-[#06291f] px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-[12px] font-semibold text-white/80">
               Project 3D Layers
             </div>
 
             <div className="divide-y divide-[#343c4c]">
-              {VECTOR_LAYERS.map((item) => (
+              {visibleVectorLayers.map((item) => (
                 <LayerRow
                   key={item.key}
                   icon={item.icon}
@@ -127,6 +169,7 @@ export default function Society3DLayerPanel({
               ))}
             </div>
           </div>
+          ) : null}
         </div>
       </aside>
     </>

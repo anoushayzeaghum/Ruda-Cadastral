@@ -2,6 +2,7 @@ import { LayoutDashboard, LogOut, Home, Loader2, Printer } from "lucide-react";
 import rudaFirmLogo from "../../assets/Rudafirm.png";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { clearAuthStorage } from "../../services/authStorage";
 import {
   PRINT_EVENTS,
   dispatchPrintEvent,
@@ -55,9 +56,7 @@ export default function Header() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+    clearAuthStorage();
     navigate("/login");
   };
 

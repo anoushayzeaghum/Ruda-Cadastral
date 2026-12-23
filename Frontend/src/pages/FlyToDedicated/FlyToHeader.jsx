@@ -1,6 +1,7 @@
 import { LogOut, Home } from "lucide-react";
 import rudaFirmLogo from "../../assets/Rudafirm.png";
 import { useNavigate } from "react-router-dom";
+import { clearAuthStorage } from "../../services/authStorage";
 
 // Old green image background commented
 // const headerBackgroundStyle = {
@@ -17,9 +18,7 @@ export default function FlyToHeader() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+    clearAuthStorage();
     navigate("/login");
   };
 

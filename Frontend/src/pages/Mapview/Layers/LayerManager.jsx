@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { ChevronDown, Table2 } from "lucide-react";
+import { PagePermissionContext } from "../../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../../services/userPermissions";
 import {
   DEFAULT_POSSESSION_LAND_TYPES,
   POSSESSION_LAND_TYPES,
@@ -17,22 +19,22 @@ import {
 } from "../Legend.jsx";
 
 const ADMINISTRATIVE_LAYERS = [
-  { key: "districtBoundary", label: "District Boundary" },
-  { key: "tehsilBoundary", label: "Tehsil Boundary" },
-  { key: "mauzaBoundary", label: "Mauza Boundary" },
-  { key: "khasraLayer", label: "Khasra Boundary" },
-  { key: "possessionLand", label: "Possession Land" },
-  { key: "awardedLand", label: "Awarded Land" },
-  { key: "stateLand", label: "State Land" },
-  { key: "squareLayer", label: "Square Boundary" },
-  { key: "acreLayer", label: "Acre Boundary" },
+  { key: "districtBoundary", permissionKey: "district-boundary", label: "District Boundary" },
+  { key: "tehsilBoundary", permissionKey: "tehsil-boundary", label: "Tehsil Boundary" },
+  { key: "mauzaBoundary", permissionKey: "mauza-boundary", label: "Mauza Boundary" },
+  { key: "khasraLayer", permissionKey: "khasra-boundary", label: "Khasra Boundary" },
+  { key: "possessionLand", permissionKey: "possession-land", label: "Possession Land" },
+  { key: "awardedLand", permissionKey: "awarded-land", label: "Awarded Land" },
+  { key: "stateLand", permissionKey: "state-land", label: "State Land" },
+  { key: "squareLayer", permissionKey: "square-boundary", label: "Square Boundary" },
+  { key: "acreLayer", permissionKey: "acre-boundary", label: "Acre Boundary" },
 ];
 
 const KHASRA_CHILD_LAYERS = [];
 
 const BASE_DATA_LAYERS = [
-  { key: "triJunctionPoints", label: "Tri Junction Points" },
-  { key: "fieldPoints", label: "Field Points" },
+  { key: "triJunctionPoints", permissionKey: "tri-junction-points", label: "Tri Junction Points" },
+  { key: "fieldPoints", permissionKey: "field-points", label: "Field Points" },
 ];
 
 export default function LayerManager({
@@ -64,6 +66,25 @@ export default function LayerManager({
   boundaryStatus,
   setBoundaryStatus,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `cadastral-map::layer-manager::${permissionKey}`,
+    );
+  const visibleAdministrativeLayers = ADMINISTRATIVE_LAYERS.filter((item) =>
+    canAccess(`administrative-boundaries::${item.permissionKey}`),
+  );
+  const visibleRudaLayers = [
+    { key: "rudaBoundary", permissionKey: "ruda-boundary" },
+    { key: "proposedRoads", permissionKey: "proposed-roads" },
+    { key: "geodeticNetwork", permissionKey: "geodetic-network" },
+  ].filter((item) => canAccess(`ruda-boundaries::${item.permissionKey}`));
+  const visibleBaseDataLayers = BASE_DATA_LAYERS.filter((item) =>
+    canAccess(`base-data::${item.permissionKey}`),
+  );
+
   const isBoundaryStatusActive = (status) =>
     boundaryStatus === status || boundaryStatus === "both";
 
@@ -162,6 +183,7 @@ export default function LayerManager({
           Administrative Boundaries dropdown so the user understands that
           this selection controls which cadastral dataset is used throughout
           the subheader and status-sensitive layers. */}
+      {visibleAdministrativeLayers.length > 0 ? (
       <div className="mt-3 rounded-md border border-[#13593f] bg-[#031a14] p-3 shadow-md">
         <div className="mb-2.5">
           <p className="mt-1 text-[10px] leading-4 text-white/80">
@@ -198,16 +220,17 @@ export default function LayerManager({
           </button>
         </div>
       </div>
+      ) : null}
 
+      {canAccess("administrative-boundaries") ? (
       <LayerSection
         title="Administrative Boundaries"
         open={administrativeOpen}
         setOpen={setAdministrativeOpen}
       >
-        {/* Existing Layers */}
-        {ADMINISTRATIVE_LAYERS.map((item, index) => (
+        {visibleAdministrativeLayers.map((item, index) => (
           <div key={item.key}>
-            {renderStandardLayer(item, index, ADMINISTRATIVE_LAYERS, true)}
+            {renderStandardLayer(item, index, visibleAdministrativeLayers, true)}
             {item.key === "khasraLayer" && dropdownOpenByKey?.khasraLayer && (
               <div className="border-b border-[#0c3d2d] bg-[#031a14]">
                 {KHASRA_CHILD_LAYERS.map((child, childIndex) => (
@@ -230,13 +253,15 @@ export default function LayerManager({
           </div>
         ))}
       </LayerSection>
+      ) : null}
 
+      {canAccess("ruda-boundaries") ? (
       <LayerSection
         title="RUDA Boundaries"
         open={rudaOpen}
         setOpen={setRudaOpen}
       >
-        <AdminLayerRow
+        {visibleRudaLayers.some((item) => item.key === "rudaBoundary") ? <AdminLayerRow
           label="RUDA Boundary"
           checked={getLayerVisible("rudaBoundary")}
           opacity={getLayerOpacity("rudaBoundary")}
@@ -246,9 +271,9 @@ export default function LayerManager({
           onOpacity={(value) => updateLayer("rudaBoundary", { opacity: value })}
           onDropdownToggle={() => setRudaDropdownOpen((value) => !value)}
           onTable={() => openAttributeTable("rudaBoundary")}
-        />
+        /> : null}
 
-        {rudaDropdownOpen && (
+        {rudaDropdownOpen && visibleRudaLayers.some((item) => item.key === "rudaBoundary") && (
           <RudaPhaseDropdown
             phases={rudaPhases}
             selectedIds={selectedRudaPhaseIds}
@@ -256,7 +281,7 @@ export default function LayerManager({
           />
         )}
 
-        <AdminLayerRow
+        {visibleRudaLayers.some((item) => item.key === "proposedRoads") ? <AdminLayerRow
           label="Proposed Roads"
           checked={getLayerVisible("proposedRoads")}
           opacity={getLayerOpacity("proposedRoads")}
@@ -268,9 +293,9 @@ export default function LayerManager({
           }
           onDropdownToggle={() => setProposedDropdownOpen((value) => !value)}
           onTable={() => openAttributeTable("proposedRoads")}
-        />
+        /> : null}
 
-        {proposedDropdownOpen && (
+        {proposedDropdownOpen && visibleRudaLayers.some((item) => item.key === "proposedRoads") && (
           <ProposedRoadDropdown
             roads={proposedRoads}
             selectedIds={selectedProposedRoadIds}
@@ -279,7 +304,7 @@ export default function LayerManager({
           />
         )}
 
-        <AdminLayerRow
+        {visibleRudaLayers.some((item) => item.key === "geodeticNetwork") ? <AdminLayerRow
           label="Geodetic Network"
           checked={getLayerVisible("geodeticNetwork")}
           opacity={getLayerOpacity("geodeticNetwork")}
@@ -293,9 +318,9 @@ export default function LayerManager({
           onColor={(value) => setLayerColor("geodeticNetwork", value)}
           onDropdownToggle={() => setGeodeticDropdownOpen((value) => !value)}
           onTable={() => openAttributeTable("geodeticNetwork")}
-        />
+        /> : null}
 
-        {geodeticDropdownOpen && (
+        {geodeticDropdownOpen && visibleRudaLayers.some((item) => item.key === "geodeticNetwork") && (
           <div className="border-b border-[#0c3d2d] bg-[#031a14] px-3 py-2">
             <div className="rounded-md border border-[#0c3d2d] bg-[#06291f] px-2.5 py-2 shadow-sm">
               <LegendSection title="Legend">
@@ -312,16 +337,19 @@ export default function LayerManager({
           </div>
         )}
       </LayerSection>
+      ) : null}
 
+      {canAccess("base-data") ? (
       <LayerSection
         title="Base Data"
         open={baseDataOpen}
         setOpen={setBaseDataOpen}
       >
-        {BASE_DATA_LAYERS.map((item, index) =>
-          renderStandardLayer(item, index, BASE_DATA_LAYERS, false),
+        {visibleBaseDataLayers.map((item, index) =>
+          renderStandardLayer(item, index, visibleBaseDataLayers, false),
         )}
       </LayerSection>
+      ) : null}
     </div>
   );
 }

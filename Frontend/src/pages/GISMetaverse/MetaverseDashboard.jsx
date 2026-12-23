@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import Header from "./Header";
 import GISMetaverseMap from "./GISMetaverseMap";
 import Basemaps from "./tools/Basemaps";
@@ -8,8 +8,10 @@ import MetaverseMapControls from "./MetaverseMapControls";
 import MetaverseLegend from "./tools/Layers/MetaverseLegend";
 import MapPrinter from "./Printing/MapPrinter";
 import MetaverseKpiCards from "./MetaverseKpiCards";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
 
 export default function MetaverseDashboard() {
+  const pageAccess = useContext(PagePermissionContext);
   const mapRef = useRef(null);
   const [isMapReady, setIsMapReady] = useState(false);
   const [activeTool, setActiveTool] = useState(false);
@@ -168,6 +170,7 @@ export default function MetaverseDashboard() {
           setLayerVisibility={setLayerVisibility}
           adminBoundaryVisibility={adminBoundaryVisibility}
           setAdminBoundaryVisibility={setAdminBoundaryVisibility}
+          pageAccess={pageAccess}
           rebuildAllLayers={rebuildAllLayers}
         />
 

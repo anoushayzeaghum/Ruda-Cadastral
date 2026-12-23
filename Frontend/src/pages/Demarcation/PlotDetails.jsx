@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { printOfficialDemarcation } from "./PrintReports/PrintOfficialDemarcation";
 import { printPartPlan } from "./PrintReports/PrintPartPlan";
@@ -7,6 +7,8 @@ import { printReport } from "./PrintReports/PrintReport";
 import { printSitePlan } from "./PrintReports/PrintSitePlan";
 import { printTransferLetter } from "./PrintReports/TransferLetter";
 import { buildPlotDetails, valueOrDash } from "./PrintReports/printUtils";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 export default function PlotDetails({
   parcel = null,
@@ -14,6 +16,13 @@ export default function PlotDetails({
   contextGeojson = null,
   roadsGeojson = null,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canPrint = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `demarcation::print-reports::${permissionKey}`,
+    );
   const [showPrintOptions, setShowPrintOptions] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(!parcel);
 
@@ -60,29 +69,35 @@ export default function PlotDetails({
   const printOptions = [
     {
       label: "Print Site Plan",
+      permissionKey: "site-plan",
       action: printSitePlan,
     },
     {
       label: "Print Part Plan",
+      permissionKey: "part-plan",
       action: printPartPlan,
     },
     {
       label: "Print Report",
+      permissionKey: "report",
       action: printReport,
     },
     {
       label: "Print Official Demarcation",
+      permissionKey: "official-demarcation",
       action: printOfficialDemarcation,
     },
     {
       label: "Print Possession Certificate",
+      permissionKey: "possession-certificate",
       action: printPossessionCertificate,
     },
     {
       label: "Print Transfer Letter",
+      permissionKey: "transfer-letter",
       action: printTransferLetter,
     },
-  ];
+  ].filter((option) => canPrint(option.permissionKey));
 
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-[#b8c2cc] bg-white/95 shadow-xl backdrop-blur-sm">
@@ -95,7 +110,7 @@ export default function PlotDetails({
           <h2 className="text-[14px] font-bold uppercase tracking-wide text-[#5b5b5b] sm:text-[17px]">
             Plot Details
           </h2>
-          {parcel && (
+          {parcel && printOptions.length > 0 && (
             <span className="shrink-0 rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 sm:text-[11px]">
               Plot {details.plotNo}
             </span>

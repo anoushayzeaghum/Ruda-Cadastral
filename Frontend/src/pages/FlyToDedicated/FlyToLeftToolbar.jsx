@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Globe2, Layers, Filter as FilterIcon, Search } from "lucide-react";
 
 import Basemaps from "../FlyToDedicated/tools/Basemaps";
@@ -7,6 +7,8 @@ import SegmentMeasurement from "../FlyToDedicated/tools/SegmentMeasurement";
 import LayersPanel from "../FlyToDedicated/tools/Layers/MasterPlan";
 import FlyToFilter from "../FlyToDedicated/tools/Filter";
 import AttributeTable from "./AttributeTable";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 export default function FlyToLeftToolbar({
   map,
@@ -18,6 +20,13 @@ export default function FlyToLeftToolbar({
   setAdminBoundaryVisibility,
   rebuildAllLayers,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `flyto-dashboard::${permissionKey}`,
+    );
   const [bottomPanel, setBottomPanel] = useState(null);
 
   const handleBottomPanel = (panel) => {
@@ -32,7 +41,7 @@ export default function FlyToLeftToolbar({
 
   {/* FILTER */}
   <div className="relative">
-    {bottomPanel === "filter" && (
+    {bottomPanel === "filter" && canAccess("filter") && (
       <div className="absolute top-0 left-10 ml-2 w-[320px] max-h-[70vh] overflow-hidden rounded-md border border-[#13593f] bg-[#06291f] text-white shadow-2xl">
         <FlyToFilter
           filters={filters}
@@ -61,7 +70,7 @@ export default function FlyToLeftToolbar({
       </div>
     )}
 
-          <button
+          {canAccess("filter") ? <button
             type="button"
             title="Filter"
             onClick={() => handleBottomPanel("filter")}
@@ -72,12 +81,12 @@ export default function FlyToLeftToolbar({
             }`}
           >
             <FilterIcon size={20} strokeWidth={2.2} />
-          </button>
+          </button> : null}
         </div>
 
   {/* SEARCH (Attribute Table) */}
   <div className="relative">
-    {bottomPanel === "attribute" && (
+    {bottomPanel === "attribute" && canAccess("attribute-search") && (
       <div className="absolute top-0 left-10 ml-2 z-50">
         <AttributeTable
           map={map}
@@ -110,7 +119,7 @@ export default function FlyToLeftToolbar({
       </div>
     )}
 
-          <button
+          {canAccess("attribute-search") ? <button
             type="button"
             title="Attribute Search"
             onClick={() => handleBottomPanel("attribute")}
@@ -121,7 +130,7 @@ export default function FlyToLeftToolbar({
             }`}
           >
             <Search size={20} />
-          </button>
+          </button> : null}
         </div>
       </div>
 
@@ -129,13 +138,13 @@ export default function FlyToLeftToolbar({
       <div className="absolute bottom-4 left-2 z-40 flex flex-col items-start gap-2">
         {/* BASEMAPS */}
         <div className="relative">
-          {bottomPanel === "basemaps" && (
+          {bottomPanel === "basemaps" && canAccess("basemaps") && (
             <div className="absolute bottom-0 left-10 ml-1 w-[calc(100vw-4rem)] max-h-[340px] overflow-y-auto rounded-md border border-[#13593f] bg-[#06291f] text-white shadow-2xl sm:w-[380px]">
               <Basemaps map={map} rebuildAllLayers={rebuildAllLayers} />
             </div>
           )}
 
-          <button
+          {canAccess("basemaps") ? <button
             type="button"
             title="Basemaps"
             onClick={() => handleBottomPanel("basemaps")}
@@ -146,12 +155,12 @@ export default function FlyToLeftToolbar({
             }`}
           >
             <Globe2 size={20} strokeWidth={2.2} />
-          </button>
+          </button> : null}
         </div>
 
         {/* LAYERS */}
         <div className="relative">
-          {bottomPanel === "layers" && (
+          {bottomPanel === "layers" && canAccess("layers") && (
             <div className="absolute bottom-0 left-10 ml-1 w-[300px] max-h-[500px] overflow-hidden rounded-md border border-[#13593f] bg-[#06291f] text-white shadow-2xl">
               <LayersPanel
                 map={map}
@@ -165,7 +174,7 @@ export default function FlyToLeftToolbar({
             </div>
           )}
 
-          <button
+          {canAccess("layers") ? <button
             type="button"
             title="Layers"
             onClick={() => handleBottomPanel("layers")}
@@ -176,20 +185,20 @@ export default function FlyToLeftToolbar({
             }`}
           >
             <Layers size={20} strokeWidth={2.2} />
-          </button>
+          </button> : null}
         </div>
 
         {/* FLY TO */}
         <div className="relative">
-          <FlyTo
+          {canAccess("fly-to") ? <FlyTo
             filters={filters}
             setFilters={setFilters}
             setLayerVisibility={setLayerVisibility}
-          />
+          /> : null}
         </div>
 
         {/* MEASUREMENT */}
-        <SegmentMeasurement map={map} />
+        {canAccess("measurement") ? <SegmentMeasurement map={map} /> : null}
       </div>
     </>
   );

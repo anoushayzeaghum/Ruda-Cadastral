@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import Society3DHeader from "./Society3DHeader";
 import Society3DSubHeader from "./Society3DSubHeader";
@@ -7,6 +7,8 @@ import Society3DLeftToolbar from "./Society3DLeftToolbar";
 import Society3DInfoPanel from "./Society3DInfoPanel";
 import { getItemId, getProjects } from "./api";
 import { getFeatureId } from "./cesiumHelpers";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 const envNumber = (value, fallback = null) => {
   const parsed = Number(value);
@@ -66,12 +68,56 @@ const initialLayers = {
 };
 
 export default function Society3DMapPage() {
+  const pageAccess = useContext(PagePermissionContext);
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState("");
 
   const [layers, setLayers] = useState(initialLayers);
+  const permissionFilteredLayers = useMemo(() => {
+    if (pageAccess?.isSuperAdmin === true) return layers;
+
+    return {
+      ...layers,
+      projectBoundary: {
+        ...layers.projectBoundary,
+        visible:
+          layers.projectBoundary.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d::layer-manager::project-3d-layers::project-boundary",
+          ),
+      },
+      masterPlan: {
+        ...layers.masterPlan,
+        visible:
+          layers.masterPlan.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d::layer-manager::project-3d-layers::master-plan",
+          ),
+      },
+      plots3d: {
+        ...layers.plots3d,
+        visible:
+          layers.plots3d.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d::layer-manager::project-3d-layers::buildings-3d",
+          ),
+      },
+      buildings3d: {
+        ...layers.buildings3d,
+        visible:
+          layers.buildings3d.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d::layer-manager::project-3d-layers::buildings-3d",
+          ),
+      },
+    };
+  }, [layers, pageAccess]);
   const [basemap, setBasemap] = useState("Streets");
   const [selectedFeature, setSelectedFeature] = useState(null);
   const [infoPanelOpen, setInfoPanelOpen] = useState(false);
@@ -198,7 +244,7 @@ export default function Society3DMapPage() {
       <main className="relative min-h-0 flex-1 overflow-hidden">
         <Society3DMapview
           selectedProject={selectedProjectItem}
-          layers={layers}
+          layers={permissionFilteredLayers}
           basemap={basemap}
           extrusion={extrusion}
           appliedExtrusions={appliedExtrusions}

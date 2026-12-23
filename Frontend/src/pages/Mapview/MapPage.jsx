@@ -1,5 +1,6 @@
 import { useOutletContext } from "react-router-dom";
 import React, {
+  useContext,
   useState,
   useMemo,
   useEffect,
@@ -16,6 +17,8 @@ import AOIAnalysisPanel from "./Layers/AOIAnalysisPanel.jsx";
 import MapView from "./MapView.jsx";
 import MapPrinter from "../Mapview/Printing/MapPrinter.jsx";
 import { getRudaMauzas } from "../../services/api";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 // Temporarily disabled bottom statistics bar. Restore this import to re-enable.
 // import MapviewKpiCards from "./MapviewKpiCards.jsx";
 const getKhasraNumber = (props = {}) => {
@@ -143,7 +146,28 @@ const geoJSONMauzasToOptions = (geojson) => {
     .filter((mauza) => getMauzaId(mauza) !== "");
 };
 
+const MAP_LAYER_PERMISSION_KEYS = {
+  districtBoundary: "administrative-boundaries::district-boundary",
+  tehsilBoundary: "administrative-boundaries::tehsil-boundary",
+  mauzaBoundary: "administrative-boundaries::mauza-boundary",
+  khasraLayer: "administrative-boundaries::khasra-boundary",
+  murabbaLayer: "administrative-boundaries::khasra-boundary",
+  possessionLand: "administrative-boundaries::possession-land",
+  awardedLand: "administrative-boundaries::awarded-land",
+  stateLand: "administrative-boundaries::state-land",
+  squareLayer: "administrative-boundaries::square-boundary",
+  acreLayer: "administrative-boundaries::acre-boundary",
+  rudaBoundary: "ruda-boundaries::ruda-boundary",
+  proposedRoads: "ruda-boundaries::proposed-roads",
+  geodeticNetwork: "ruda-boundaries::geodetic-network",
+  triJunctionPoints: "base-data::tri-junction-points",
+  fieldPoints: "base-data::field-points",
+  mussaviLayer: "raster-data::massavi",
+  handuGujranOrtho: "raster-data::massavi",
+};
+
 export default function MapPage() {
+  const pageAccess = useContext(PagePermissionContext);
   const outletContext = useOutletContext() ?? {};
 
   const filters = outletContext.filters;
@@ -180,6 +204,26 @@ export default function MapPage() {
     fieldPoints: { visible: false, opacity: 100, color: "#2563eb" },
     mussaviLayer: { visible: false, opacity: 100 },
   });
+  const permissionFilteredLayers = useMemo(() => {
+    if (pageAccess?.isSuperAdmin === true) return layers;
+
+    return Object.entries(MAP_LAYER_PERMISSION_KEYS).reduce(
+      (filteredLayers, [layerKey, permissionKey]) => {
+        const fullPermissionKey = `cadastral-map::${permissionKey}`;
+        if (hasPagePermission(pageAccess?.permissions, fullPermissionKey)) {
+          return filteredLayers;
+        }
+
+        const layer = layers[layerKey];
+        filteredLayers[layerKey] =
+          layer && typeof layer === "object"
+            ? { ...layer, visible: false }
+            : { visible: false };
+        return filteredLayers;
+      },
+      { ...layers },
+    );
+  }, [layers, pageAccess]);
 
   const [rudaPhases, setRudaPhases] = useState([]);
   const [selectedRudaPhaseIds, setSelectedRudaPhaseIds] = useState([]);
@@ -840,7 +884,7 @@ export default function MapPage() {
         map={mapboxMap}
         isMapReady={Boolean(mapboxMap)}
         filters={activeFilters || filters || {}}
-        layers={layers}
+        layers={permissionFilteredLayers}
         basemap={basemap}
         boundaryStatus={boundaryStatus}
       />
@@ -854,7 +898,7 @@ export default function MapPage() {
           selectedDistrict={filters?.selectedDistrictOptions}
           selectedTehsil={filters?.selectedTehsilOptions}
           viewBy={filters?.viewBy}
-          layers={layers}
+          layers={permissionFilteredLayers}
           selectedFilterLayers={selectedFilterLayers}
           selectedRudaPhaseIds={selectedRudaPhaseIds}
           selectedProposedRoadIds={selectedProposedRoadIds}

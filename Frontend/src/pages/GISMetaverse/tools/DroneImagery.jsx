@@ -54,6 +54,8 @@ export default function DroneImagery({
   filters,
   projectConfig,
   onExpandedChange,
+  canAccessTimeLapse = true,
+  canAccessChangeDetection = true,
 }) {
   const projectId = String(filters?.projectId || "");
 
@@ -240,6 +242,8 @@ export default function DroneImagery({
   // ── Tab availability ─────────────────────────────────────────────────────
   const canUseChange = canUseChangeDetection(projectId);
   const canUseTL = canUseTimeLapse(projectId);
+  const tabCount =
+    1 + Number(canAccessChangeDetection) + Number(canAccessTimeLapse);
 
   // ── Defensive empty states ────────────────────────────────────────────────
   if (!projectId) {
@@ -255,7 +259,10 @@ export default function DroneImagery({
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="text-[12px]">
-      <div className="grid grid-cols-3 gap-1 border-b border-[#343c4c] px-3 pt-2">
+      <div
+        className="grid gap-1 border-b border-[#343c4c] px-3 pt-2"
+        style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
+      >
         <TabButton
           active={activeTab === "imagery"}
           icon={<Image size={13} />}
@@ -263,28 +270,32 @@ export default function DroneImagery({
           onClick={() => setActiveTab("imagery")}
         />
 
-        <TabButton
-          active={activeTab === "change"}
-          icon={<ScanSearch size={13} />}
-          label="Change"
-          title="Change Detection"
-          disabled={!canUseChange}
-          disabledReason="At least two imagery dates are required."
-          onClick={() => {
-            if (canUseChange) setActiveTab("change");
-          }}
-        />
+        {canAccessChangeDetection ? (
+          <TabButton
+            active={activeTab === "change"}
+            icon={<ScanSearch size={13} />}
+            label="Change"
+            title="Change Detection"
+            disabled={!canUseChange}
+            disabledReason="At least two imagery dates are required."
+            onClick={() => {
+              if (canUseChange) setActiveTab("change");
+            }}
+          />
+        ) : null}
 
-        <TabButton
-          active={activeTab === "timelapse"}
-          icon={<TimerReset size={13} />}
-          label="Time Lapse"
-          disabled={!canUseTL}
-          disabledReason="At least two imagery dates are required."
-          onClick={() => {
-            if (canUseTL) setActiveTab("timelapse");
-          }}
-        />
+        {canAccessTimeLapse ? (
+          <TabButton
+            active={activeTab === "timelapse"}
+            icon={<TimerReset size={13} />}
+            label="Time Lapse"
+            disabled={!canUseTL}
+            disabledReason="At least two imagery dates are required."
+            onClick={() => {
+              if (canUseTL) setActiveTab("timelapse");
+            }}
+          />
+        ) : null}
       </div>
 
       {activeTab === "imagery" && (
@@ -358,7 +369,7 @@ export default function DroneImagery({
         </div>
       )}
 
-      {activeTab === "change" && (
+      {activeTab === "change" && canAccessChangeDetection && (
         <div
           className={`max-h-[calc(70vh-6rem)] sm:max-h-[calc(100vh-130px)] ${LAYER_PANEL_SCROLL}`}
         >
@@ -372,7 +383,7 @@ export default function DroneImagery({
         </div>
       )}
 
-      {activeTab === "timelapse" && (
+      {activeTab === "timelapse" && canAccessTimeLapse && (
         <div
           className={`max-h-[calc(70vh-6rem)] sm:max-h-[calc(100vh-130px)] ${LAYER_PANEL_SCROLL}`}
         >

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Box, Layers, X } from "lucide-react";
 import {
   ThreeDExtrusionManager,
   ThreeDLayerManager,
 } from "./Society3DLayers";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 // Hook — true when viewport width is below the sm breakpoint (640 px)
 function useIsMobile() {
@@ -44,15 +46,30 @@ export default function Society3DLeftToolbar({
   onApplyToSelected,
   onClearExtrusions,
 }) {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `society-3d::${permissionKey}`,
+    );
+  const visibleTools = tools.filter((tool) =>
+    canAccess(tool.id === "layers" ? "layer-manager" : "3d-extrusion"),
+  );
   const isMobile = useIsMobile();
 
-  const activeToolIndex = tools.findIndex((tool) => tool.id === activePanel);
+  const activeToolIndex = visibleTools.findIndex(
+    (tool) => tool.id === activePanel,
+  );
   const panelTop =
     activeToolIndex >= 0
       ? TOOLBAR_TOP + activeToolIndex * (TOOL_BUTTON_SIZE + TOOL_GAP)
       : TOOLBAR_TOP;
 
   const handleToolClick = (toolId) => {
+    if (!canAccess(toolId === "layers" ? "layer-manager" : "3d-extrusion")) {
+      return;
+    }
     setActivePanel((prev) => (prev === toolId ? null : toolId));
   };
 
@@ -72,7 +89,7 @@ export default function Society3DLeftToolbar({
             : "left-2 top-5 flex-col"
           } flex gap-1`}
       >
-        {tools.map((tool) => {
+        {visibleTools.map((tool) => {
           const Icon = tool.icon;
           const isActive = activePanel === tool.id;
 
@@ -108,7 +125,7 @@ export default function Society3DLeftToolbar({
         )}
       </div>
 
-      {activePanel && (
+      {visibleTools.some((tool) => tool.id === activePanel) && (
         <>
           {/* Mobile backdrop overlay */}
           {isMobile && (
@@ -148,6 +165,7 @@ export default function Society3DLeftToolbar({
                 basemap={basemap}
                 setBasemap={setBasemap}
                 selectedProject={selectedProject}
+                permissionPageKey="society-3d"
                 onClose={() => setActivePanel(null)}
               />
             )}

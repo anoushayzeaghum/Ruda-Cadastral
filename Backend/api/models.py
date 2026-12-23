@@ -61,11 +61,8 @@ class MyUserManager(BaseUserManager):
 # --------------------------------------------------------
 
 class MyUser(AbstractBaseUser, PermissionsMixin):
-
-    ROLE_CHOICES = (
-        ("super_admin", "Super Admin"),
-        ("admin", "Admin"),
-    )
+    SUPER_ADMIN_ROLE = "super_admin"
+    DEFAULT_ROLE = "admin"
 
     email = models.EmailField(max_length=255, unique=True)
 
@@ -75,8 +72,7 @@ class MyUser(AbstractBaseUser, PermissionsMixin):
 
     role = models.CharField(
         max_length=20,
-        choices=ROLE_CHOICES,
-        default="super_admin"
+        default=DEFAULT_ROLE,
     )
 
     country = models.CharField(max_length=200, null=True, blank=True)
@@ -111,6 +107,28 @@ class MyUser(AbstractBaseUser, PermissionsMixin):
             "refresh": str(refresh),
             "access": str(refresh.access_token)
         }
+
+
+class UserRole(models.Model):
+    key = models.SlugField(max_length=20, primary_key=True)
+    name = models.CharField(max_length=100, unique=True)
+    is_system = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+
+class UserPagePermission(models.Model):
+    user = models.OneToOneField(
+        MyUser,
+        on_delete=models.CASCADE,
+        related_name="page_permission",
+    )
+    page_permissions = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Page permissions for {self.user.email}"
 
 
 User = get_user_model()
@@ -179,56 +197,21 @@ class Tehsil(models.Model):
 # Database table: public.mauza
 # --------------------------------------------------------
 class Mauza(models.Model):
-    gid = models.AutoField(
-        primary_key=True,
-        db_column="gid",
-    )
+    gid = models.AutoField(primary_key=True, db_column="gid")
 
-    district = models.CharField(
-        db_column="district",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
+    district = models.CharField(db_column="district", max_length=100, null=True, blank=True)
+    dist_id = models.FloatField(db_column="dist_id", null=True, blank=True)
 
-    dist_id = models.FloatField(
-        db_column="dist_id",
-        null=True,
-        blank=True,
-    )
+    tehsil = models.CharField(db_column="tehsil", max_length=100, null=True, blank=True)
+    tehsil_id = models.FloatField(db_column="tehsil_id", null=True, blank=True)
 
-    tehsil = models.CharField(
-        db_column="tehsil",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
+    kc = models.CharField(db_column="kc", max_length=100, null=True, blank=True)
+    kc_id = models.FloatField(db_column="kc_id", null=True, blank=True)
 
-    tehsil_id = models.FloatField(
-        db_column="tehsil_id",
-        null=True,
-        blank=True,
-    )
+    pc = models.CharField(db_column="pc", max_length=100, null=True, blank=True)
+    pc_id = models.FloatField(db_column="pc_id", null=True, blank=True)
 
-    kc = models.CharField(
-        db_column="kc",
-        max_length=100,
-        null=True,
-        blank=True,
-    )
-
-    kc_id = models.FloatField(
-        db_column="kc_id",
-        null=True,
-        blank=True, 
-    )
-
-    mauza = models.CharField(
-        db_column="mauza",
-        max_length=150,
-        null=True,
-        blank=True,
-    )
+    mauza = models.CharField(db_column="mauza", max_length=150, null=True, blank=True)
 
     mauza_id = models.FloatField(
         db_column="mauza_id",
@@ -238,18 +221,48 @@ class Mauza(models.Model):
         blank=True,
     )
 
-    pc = models.CharField(
-        db_column="pc",
+    hadbust_no = models.FloatField(
+        db_column="hadbust_no",
+        null=True,
+        blank=True,
+    )
+
+    asse_cir = models.CharField(db_column="asse_cir", max_length=100, null=True, blank=True)
+    type = models.CharField(db_column="type", max_length=100, null=True, blank=True)
+
+    karam = models.DecimalField(
+        db_column="karam",
+        max_digits=20,
+        decimal_places=11,
+        null=True,
+        blank=True,
+    )
+
+    sq = models.FloatField(db_column="sq", null=True, blank=True)
+    kh = models.FloatField(db_column="kh", null=True, blank=True)
+    sk = models.CharField(db_column="sk", max_length=100, null=True, blank=True)
+
+    join_shp = models.CharField(
+        db_column="join_shp",
         max_length=100,
         null=True,
         blank=True,
     )
 
-    pc_id = models.FloatField(
-        db_column="pc_id",
+    khasra_id = models.FloatField(db_column="khasra_id", null=True, blank=True)
+    khewat_id = models.FloatField(db_column="khewat_id", null=True, blank=True)
+    khatoni_no = models.FloatField(db_column="khatoni_no", null=True, blank=True)
+
+    dc_rate = models.FloatField(db_column="dc_rate", null=True, blank=True)
+
+    remarks = models.CharField(
+        db_column="remarks",
+        max_length=255,
         null=True,
         blank=True,
     )
+
+    b = models.CharField(db_column="b", max_length=100, null=True, blank=True)
 
     geom = gis_models.MultiPolygonField(
         db_column="geom",
@@ -263,8 +276,7 @@ class Mauza(models.Model):
 
     class Meta:
         managed = False
-        db_table = "mauza"
-        
+        db_table = "mauza" 
 # --------------------------------------------------------
 # Ruda Mauza
 # District → Tehsil → Mauza
@@ -2829,3 +2841,27 @@ class LandRecord(models.Model):
     class Meta:
         managed = False
         db_table = "land_record"
+
+
+class GeoLandRecord(models.Model):
+    """Read-only mapping to the GIS-verified ownership polygon table."""
+    id = models.IntegerField(primary_key=True)
+    geometry = gis_models.GeometryField(db_column="geom", srid=4326, null=True)
+    district = models.TextField(db_column="District", null=True, blank=True)
+    tehsil = models.TextField(db_column="Tehsil", null=True, blank=True)
+    mouza = models.TextField(db_column="Mouza", null=True, blank=True)
+    square = models.IntegerField(db_column="Square", null=True, blank=True)
+    khasra = models.IntegerField(db_column="Khasra", null=True, blank=True)
+    sub_khasra = models.IntegerField(db_column="Sub_khasra", null=True, blank=True)
+    remarks = models.TextField(db_column="Remarks", null=True, blank=True)
+    khasra_no = models.TextField(db_column="Khasra_No", null=True, blank=True)
+    khasra_id = models.IntegerField(db_column="Khasra_Id", null=True, blank=True)
+    khewat_id = models.IntegerField(db_column="Khewat_Id", null=True, blank=True)
+    owner_data = models.TextField(db_column="Sorted_Owner_Data", null=True, blank=True)
+    mauza_id = models.IntegerField(db_column="MauzaId", null=True, blank=True)
+    dist_id = models.IntegerField(db_column="dist_id", null=True, blank=True)
+    tehsil_id = models.IntegerField(db_column="tehsil_id", null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "land_record_gujjar_import"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import Society3DHeader from "./Society3DHeader";
 import Society3DSubHeader from "./Society3DSubHeader";
@@ -6,6 +6,8 @@ import Society3DMapview from "./Society3DMapview";
 import Society3DLeftToolbar from "./Society3DLeftToolbar";
 import Society3DInfoPanel from "./Society3DInfoPanel";
 import { getItemId, getProjects } from "./api";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 const initialLayers = {
   projectBoundary: { visible: false, opacity: 35 },
@@ -13,12 +15,38 @@ const initialLayers = {
 };
 
 export default function Society3DMapPage() {
+  const pageAccess = useContext(PagePermissionContext);
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
   const [projectLoading, setProjectLoading] = useState(false);
   const [projectError, setProjectError] = useState("");
 
   const [layers, setLayers] = useState(initialLayers);
+  const permissionFilteredLayers = useMemo(() => {
+    if (pageAccess?.isSuperAdmin === true) return layers;
+
+    return {
+      ...layers,
+      projectBoundary: {
+        ...layers.projectBoundary,
+        visible:
+          layers.projectBoundary.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d-upload::layer-manager::project-boundary",
+          ),
+      },
+      masterPlan: {
+        ...layers.masterPlan,
+        visible:
+          layers.masterPlan.visible &&
+          hasPagePermission(
+            pageAccess?.permissions,
+            "society-3d-upload::layer-manager::master-plan",
+          ),
+      },
+    };
+  }, [layers, pageAccess]);
   const [basemap, setBasemap] = useState("Streets");
   const [selectedFeature, setSelectedFeature] = useState(null);
   const [infoPanelOpen, setInfoPanelOpen] = useState(false);
@@ -26,6 +54,16 @@ export default function Society3DMapPage() {
   const [activePanel, setActivePanel] = useState(null);
   const [bimPanelOpen, setBimPanelOpen] = useState(false);
   const [bimLayers, setBimLayers] = useState({ chaharBaghBim: true });
+  const permissionFilteredBimLayers = useMemo(() => {
+    if (
+      pageAccess?.isSuperAdmin === true ||
+      hasPagePermission(pageAccess?.permissions, "society-3d-upload::bim-model")
+    ) {
+      return bimLayers;
+    }
+
+    return { ...bimLayers, chaharBaghBim: false };
+  }, [bimLayers, pageAccess]);
 
   const [uploadedModel, setUploadedModel] = useState({
     name: "",
@@ -42,6 +80,22 @@ export default function Society3DMapPage() {
       visible: true,
     },
   });
+  const canUploadModel =
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      "society-3d-upload::upload-model",
+    );
+  const permissionFilteredUploadedModel = useMemo(
+    () =>
+      canUploadModel
+        ? uploadedModel
+        : {
+            ...uploadedModel,
+            settings: { ...uploadedModel.settings, visible: false },
+          },
+    [canUploadModel, uploadedModel],
+  );
   const [captureMapCenterSignal, setCaptureMapCenterSignal] = useState(0);
   const [flyToModelSignal, setFlyToModelSignal] = useState(0);
 
@@ -181,17 +235,17 @@ export default function Society3DMapPage() {
       <main className="relative min-h-0 flex-1 overflow-hidden">
         <Society3DMapview
           selectedProject={selectedProjectItem}
-          layers={layers}
+          layers={permissionFilteredLayers}
           basemap={basemap}
           activePanel={activePanel}
           onToolPanelToggle={handleToolPanelToggle}
           onFeatureSelect={handleFeatureSelect}
           clearSelectionSignal={clearSelectionSignal}
-          uploadedModel={uploadedModel}
+          uploadedModel={permissionFilteredUploadedModel}
           captureMapCenterSignal={captureMapCenterSignal}
           flyToModelSignal={flyToModelSignal}
           onMapCenterCaptured={handleMapCenterCaptured}
-          bimLayers={bimLayers}
+          bimLayers={permissionFilteredBimLayers}
           onUploadedModelError={(error) =>
             setUploadedModel((prev) =>
               prev.error === error ? prev : { ...prev, error },
@@ -209,7 +263,7 @@ export default function Society3DMapPage() {
         <Society3DLeftToolbar
           activePanel={activePanel}
           setActivePanel={setActivePanel}
-          layers={layers}
+          layers={permissionFilteredLayers}
           setLayers={setLayers}
           basemap={basemap}
           setBasemap={setBasemap}

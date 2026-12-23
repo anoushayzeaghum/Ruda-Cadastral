@@ -30,7 +30,7 @@ export const TOUR_DATA = {
       enabled: true,
       /** ms of user inactivity before autorotation resumes */
       idleDelay: 6000,
-      yawSpeed: 0.025,
+      yawSpeed: 0.05,
     },
 
     fullscreenButton: true,

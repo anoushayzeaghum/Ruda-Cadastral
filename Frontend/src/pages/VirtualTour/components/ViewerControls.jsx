@@ -46,6 +46,11 @@ export default function ViewerControls({
   onToggleGyroscope,
   onGallery,
   onInfo,
+  canAccessGallery = true,
+  canAccessInformation = true,
+  canAccessFullscreen = true,
+  canAccessMoreControls = true,
+  canAccessControls = {},
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -67,34 +72,35 @@ export default function ViewerControls({
     <>
       <div className="vt-toolbar" ref={wrapRef} role="toolbar" aria-label="Viewer controls">
         <div className="vt-quick-tools">
-          <IconButton onClick={onGallery} active={galleryOpen} label="Gallery"><GalleryIco /></IconButton>
-          <IconButton onClick={onInfo} active={infoPanelOpen} label="Information"><InfoIco /></IconButton>
-          <IconButton onClick={onToggleFullscreen} active={isFullscreen} label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}>{isFullscreen ? <FsExitIco /> : <FsEnterIco />}</IconButton>
-          <IconButton onClick={() => setMoreOpen((v) => !v)} active={moreOpen} label="More controls"><MoreIco /></IconButton>
+          {canAccessGallery ? <IconButton onClick={onGallery} active={galleryOpen} label="Gallery"><GalleryIco /></IconButton> : null}
+          {canAccessInformation ? <IconButton onClick={onInfo} active={infoPanelOpen} label="Information"><InfoIco /></IconButton> : null}
+          {canAccessFullscreen ? <IconButton onClick={onToggleFullscreen} active={isFullscreen} label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}>{isFullscreen ? <FsExitIco /> : <FsEnterIco />}</IconButton> : null}
+          {canAccessMoreControls ? <IconButton onClick={() => setMoreOpen((v) => !v)} active={moreOpen} label="More controls"><MoreIco /></IconButton> : null}
         </div>
 
-        {moreOpen && (
+        {moreOpen && canAccessMoreControls && (
           <div className="vt-more-menu" role="menu" aria-label="More viewer controls">
             <div className="vt-more-menu__header">View controls</div>
-            <button type="button" onClick={onToggleGyroscope} className={isGyroscopeEnabled ? 'is-active' : ''}><span><GyroIco /> Motion</span><b>{isGyroscopeEnabled ? 'On' : 'Off'}</b></button>
-            <button type="button" onClick={onToggleAutorotate} className={isAutorotating ? 'is-active' : ''}><span>{isAutorotating ? <PauseIco /> : <PlayIco />} Auto rotate</span><b>{isAutorotating ? 'On' : 'Off'}</b></button>
-            <div className="vt-more-menu__divider" />
-            <button type="button" onClick={onZoomIn}><span><ZoomInIco /> Zoom in</span></button>
-            <button type="button" onClick={onZoomOut}><span><ZoomOutIco /> Zoom out</span></button>
-            <button type="button" onClick={onReset}><span><ResetIco /> Reset view</span></button>
+            {canAccessControls.motion ? <button type="button" onClick={onToggleGyroscope} className={isGyroscopeEnabled ? 'is-active' : ''}><span><GyroIco /> Motion</span><b>{isGyroscopeEnabled ? 'On' : 'Off'}</b></button> : null}
+            {canAccessControls.autoRotate ? <button type="button" onClick={onToggleAutorotate} className={isAutorotating ? 'is-active' : ''}><span>{isAutorotating ? <PauseIco /> : <PlayIco />} Auto rotate</span><b>{isAutorotating ? 'On' : 'Off'}</b></button> : null}
+            {(canAccessControls.motion || canAccessControls.autoRotate) &&
+            (canAccessControls.zoomIn || canAccessControls.zoomOut || canAccessControls.resetView) ? <div className="vt-more-menu__divider" /> : null}
+            {canAccessControls.zoomIn ? <button type="button" onClick={onZoomIn}><span><ZoomInIco /> Zoom in</span></button> : null}
+            {canAccessControls.zoomOut ? <button type="button" onClick={onZoomOut}><span><ZoomOutIco /> Zoom out</span></button> : null}
+            {canAccessControls.resetView ? <button type="button" onClick={onReset}><span><ResetIco /> Reset view</span></button> : null}
           </div>
         )}
       </div>
 
-      <div className="vt-dpad-wrap" role="toolbar" aria-label="Pan panorama">
+      {canAccessControls.panUp || canAccessControls.panDown || canAccessControls.panLeft || canAccessControls.panRight ? <div className="vt-dpad-wrap" role="toolbar" aria-label="Pan panorama">
         <div className="vt-dpad">
-          <DBtn onClick={onPanUp} label="Pan up" className="vt-dpad__up"><UpIco /></DBtn>
-          <DBtn onClick={onPanLeft} label="Pan left" className="vt-dpad__left"><LeftIco /></DBtn>
+          {canAccessControls.panUp ? <DBtn onClick={onPanUp} label="Pan up" className="vt-dpad__up"><UpIco /></DBtn> : null}
+          {canAccessControls.panLeft ? <DBtn onClick={onPanLeft} label="Pan left" className="vt-dpad__left"><LeftIco /></DBtn> : null}
           <div className="vt-dpad__center" aria-hidden="true" />
-          <DBtn onClick={onPanRight} label="Pan right" className="vt-dpad__right"><RightIco /></DBtn>
-          <DBtn onClick={onPanDown} label="Pan down" className="vt-dpad__down"><DownIco /></DBtn>
+          {canAccessControls.panRight ? <DBtn onClick={onPanRight} label="Pan right" className="vt-dpad__right"><RightIco /></DBtn> : null}
+          {canAccessControls.panDown ? <DBtn onClick={onPanDown} label="Pan down" className="vt-dpad__down"><DownIco /></DBtn> : null}
         </div>
-      </div>
+      </div> : null}
     </>
   );
 }

@@ -42,6 +42,11 @@ class MyUserSerializer(serializers.ModelSerializer):
     def get_full_name(self, obj):
         return f"{obj.first_name} {obj.last_name}".strip()
 
+    def validate_role(self, value):
+        if not UserRole.objects.filter(key=value).exists():
+            raise serializers.ValidationError("Select a valid role.")
+        return value
+
     def create(self, validated_data):
         password = validated_data.pop("password", None)
 
@@ -60,6 +65,21 @@ class MyUserSerializer(serializers.ModelSerializer):
         user.is_active = True
         user.save()
         return user
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        if password:
+            instance.set_password(password)
+
+        if instance.role in ["admin", "super_admin"]:
+            instance.is_staff = True
+
+        instance.save()
+        return instance
 
 
 class MyUserLoginDashboardSerializer(serializers.ModelSerializer):
@@ -165,10 +185,24 @@ class MauzaSerializer(GeoFeatureModelSerializer):
             "tehsil_id",
             "kc",
             "kc_id",
-            "mauza",
-            "mauza_id",
             "pc",
             "pc_id",
+            "mauza",
+            "mauza_id",
+            "hadbust_no",
+            "asse_cir",
+            "type",
+            "karam",
+            "sq",
+            "kh",
+            "sk",
+            "join_shp",
+            "khasra_id",
+            "khewat_id",
+            "khatoni_no",
+            "dc_rate",
+            "remarks",
+            "b",
             "geom",
         )
 
@@ -1915,4 +1949,16 @@ class LandRecordSerializer(serializers.ModelSerializer):
             "mauza_id", "khasra_no", "ownership_id", "first_name", "last_name",
             "khewat_no", "person_area", "mobileNo", "nic",
         )
+        read_only_fields = fields
+
+
+class GeoLandRecordDetailSerializer(serializers.ModelSerializer):
+    """Ownership text is only serialized after the view's superuser check."""
+    ownership_text = serializers.CharField(source="owner_data", read_only=True, allow_null=True)
+
+    class Meta:
+        model = GeoLandRecord
+        fields = ("id", "district", "tehsil", "mouza", "square", "khasra",
+                  "sub_khasra", "khasra_no",
+                  "khasra_id", "khewat_id", "remarks", "ownership_text")
         read_only_fields = fields

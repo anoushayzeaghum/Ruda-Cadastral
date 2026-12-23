@@ -1,10 +1,12 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useContext, useMemo, useState } from "react";
 import Header from "./Header";
 import DemarcationMap from "./DemarcationMap";
 import LandUseBreakdown from "./LandUseBreakdown";
 import SpatialQuery from "./SpatialQuery";
 import Legend from "./Legend";
 import PlotDetails from "./PlotDetails";
+import { PagePermissionContext } from "../Auth/PagePermissionContext";
+import { hasPagePermission } from "../../services/userPermissions";
 
 const getLandUseLabel = (feature) => {
   const props = feature?.properties || {};
@@ -30,6 +32,13 @@ const buildLandUseSummary = (geojson) => {
 };
 
 export default function Demarcation() {
+  const pageAccess = useContext(PagePermissionContext);
+  const canAccess = (permissionKey) =>
+    pageAccess?.isSuperAdmin === true ||
+    hasPagePermission(
+      pageAccess?.permissions,
+      `demarcation::${permissionKey}`,
+    );
   const [darkMode, setDarkMode] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -92,30 +101,38 @@ export default function Demarcation() {
           className="absolute left-1/2 top-2 z-30 -translate-x-1/2 sm:top-4"
           style={{ width: "calc(100vw - 24px)", maxWidth: "820px" }}
         >
-          <SpatialQuery
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
-          />
+          {canAccess("plot-search") ? (
+            <SpatialQuery
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
+            />
+          ) : null}
         </div>
 
         <div className="absolute bottom-2 left-2 z-20 w-[230px] max-w-[calc(100vw-16px)] sm:bottom-4 sm:left-4 sm:w-[360px]">
-          <PlotDetails
-            parcel={selectedPlot}
-            filters={filters}
-            contextGeojson={reportContextGeojson || loadedPlotsGeojson}
-            roadsGeojson={reportRoadsGeojson}
-          />
+          {canAccess("plot-details") ? (
+            <PlotDetails
+              parcel={selectedPlot}
+              filters={filters}
+              contextGeojson={reportContextGeojson || loadedPlotsGeojson}
+              roadsGeojson={reportRoadsGeojson}
+            />
+          ) : null}
         </div>
 
         <div className="absolute bottom-2 right-2 z-20 flex w-[210px] max-w-[calc(100vw-16px)] flex-col gap-2 sm:bottom-4 sm:right-4 sm:w-[320px] sm:gap-3">
-          <LandUseBreakdown
-            items={landUseSummary}
-            selectedProjectName={filters.projectName}
-          />
-          <Legend
-            items={landUseSummary}
-            selectedParcelNumber={filters.selectedParcelNumber}
-          />
+          {canAccess("land-use-breakdown") ? (
+            <LandUseBreakdown
+              items={landUseSummary}
+              selectedProjectName={filters.projectName}
+            />
+          ) : null}
+          {canAccess("map-legend") ? (
+            <Legend
+              items={landUseSummary}
+              selectedParcelNumber={filters.selectedParcelNumber}
+            />
+          ) : null}
         </div>
       </div>
     </div>
