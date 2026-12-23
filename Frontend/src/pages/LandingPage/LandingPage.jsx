@@ -4,8 +4,8 @@ import NespakLogo from "../../assets/Nespak.png";
 import RudaFooterLogo from "../../assets/Ruda.png";
 import GopLogo from "../../assets/govtpunjab.png";
 import {
-  clearAuthStorage,
   clearPersistentAuthStorage,
+  hasValidAuthSession,
 } from "../../services/authStorage";
 import {
   Map,
@@ -813,12 +813,7 @@ export default function LandingPage() {
     const redirectTo = externalUrl || route;
     if (!redirectTo) return;
 
-    const accessToken = sessionStorage.getItem("accessToken");
-    const expiresAt = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
-
-    const hasActiveSession = Boolean(accessToken) && expiresAt > Date.now();
-
-    if (hasActiveSession) {
+    if (hasValidAuthSession()) {
       const targetUrl = externalUrl
         ? redirectTo
         : new URL(redirectTo, window.location.origin).toString();
@@ -829,11 +824,6 @@ export default function LandingPage() {
         window.open(targetUrl, "_blank");
       }
       return;
-    }
-
-    // Remove stale authentication before showing login.
-    if (accessToken || expiresAt) {
-      clearAuthStorage();
     }
 
     const loginUrl = new URL("/login", window.location.origin);

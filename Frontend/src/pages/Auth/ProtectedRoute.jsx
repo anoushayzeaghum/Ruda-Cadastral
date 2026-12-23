@@ -1,65 +1,23 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { clearAuthStorage } from "../../services/authStorage";
-
-const getJwtExpiry = (token) => {
-  if (!token) return 0;
-
-  try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return 0;
-
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-
-    const payload = JSON.parse(atob(padded));
-
-    return payload?.exp ? payload.exp * 1000 : 0;
-  } catch {
-    return 0;
-  }
-};
-
-const getSessionExpiry = () => {
-  const token = sessionStorage.getItem("accessToken");
-  if (!token) return 0;
-
-  const clientExpiry = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
-
-  const jwtExpiry = getJwtExpiry(token);
-
-  if (clientExpiry && jwtExpiry) {
-    return Math.min(clientExpiry, jwtExpiry);
-  }
-
-  return clientExpiry || jwtExpiry || 0;
-};
-
-const hasValidSession = () => {
-  const token = sessionStorage.getItem("accessToken");
-  const expiresAt = getSessionExpiry();
-
-  if (!token || !expiresAt || Date.now() >= expiresAt) {
-    clearAuthStorage();
-    return false;
-  }
-
-  return true;
-};
+import {
+  clearAuthStorage,
+  getAuthSessionExpiry,
+  hasValidAuthSession,
+} from "../../services/authStorage";
 
 export default function ProtectedRoute() {
   const location = useLocation();
-  const [authenticated, setAuthenticated] = useState(() => hasValidSession());
+  const [authenticated, setAuthenticated] = useState(() => hasValidAuthSession());
 
   useEffect(() => {
     const checkSession = () => {
-      setAuthenticated(hasValidSession());
+      setAuthenticated(hasValidAuthSession());
     };
 
     checkSession();
 
-    const expiresAt = getSessionExpiry();
+    const expiresAt = getAuthSessionExpiry();
     const remaining = expiresAt - Date.now();
 
     let expiryTimer;

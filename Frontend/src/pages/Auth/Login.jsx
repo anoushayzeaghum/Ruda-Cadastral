@@ -5,48 +5,14 @@ import RudaLogo from "../../assets/RUDA L&M.png";
 import NespakLogo from "../../assets/Nespak.png";
 import GovtPunjabLogo from "../../assets/govtpunjab.png";
 import RudaFirmLogo from "../../assets/Rudafirm.png";
-import { clearAuthStorage } from "../../services/authStorage";
+import {
+  clearAuthStorage,
+  hasValidAuthSession,
+} from "../../services/authStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const SESSION_DURATION_MS = 2 * 60 * 60 * 1000;
-
-const getJwtExpiry = (token) => {
-  if (!token) return 0;
-
-  try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return 0;
-
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-
-    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-
-    const payload = JSON.parse(atob(padded));
-
-    return payload?.exp ? payload.exp * 1000 : 0;
-  } catch {
-    return 0;
-  }
-};
-
-const hasValidStoredSession = () => {
-  const token = sessionStorage.getItem("accessToken");
-  const clientExpiry = Number(sessionStorage.getItem("sessionExpiresAt") || 0);
-  const jwtExpiry = getJwtExpiry(token);
-
-  const effectiveExpiry =
-    clientExpiry && jwtExpiry
-      ? Math.min(clientExpiry, jwtExpiry)
-      : clientExpiry || jwtExpiry;
-
-  if (!token || !effectiveExpiry || Date.now() >= effectiveExpiry) {
-    clearAuthStorage();
-    return false;
-  }
-
-  return true;
-};
 
 export default function Login() {
   const navigate = useNavigate();
@@ -73,7 +39,7 @@ export default function Login() {
   const officialVideoRef = useRef(null);
 
   useEffect(() => {
-    if (!hasValidStoredSession()) return;
+    if (!hasValidAuthSession()) return;
 
     if (redirectExternal) {
       window.location.replace(redirectTo);

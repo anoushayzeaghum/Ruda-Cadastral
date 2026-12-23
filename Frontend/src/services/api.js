@@ -1021,7 +1021,7 @@ export const getLandRecords = async ({ mauza_id, khasra_gid, signal }) => {
 
 // GIS-verified ownership polygons use their own primary-key namespace.
 const ownershipAuthHeaders = () => {
-  const token = localStorage.getItem("accessToken");
+  const token = sessionStorage.getItem("accessToken");
   if (!token) {
     const error = new Error("Please sign in to view ownership records.");
     error.response = { status: 401 };
