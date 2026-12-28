@@ -6,7 +6,6 @@ import json
 import logging
 
 from django.db import DatabaseError
-from django.db.models.functions import Lower, Trim
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -28,29 +27,15 @@ class GeoLandRecordViewSet(viewsets.ViewSet):
 
     @classmethod
     def get_mauza(cls, mauza_id):
-        mauza = Mauza.objects.filter(mauza_id=mauza_id).values(
+        return Mauza.objects.filter(mauza_id=mauza_id).values(
             "mauza_id", "dist_id", "tehsil_id", *cls.MAUZA_FIELDS
         ).first()
-        if mauza and all(str(mauza.get(field) or "").strip() for field in cls.MAUZA_FIELDS):
-            return mauza
-        return None
 
     @classmethod
     def records_for_mauza(cls, mauza):
-        # The imported ownership table has names, but no administrative ID columns.
-        normalized_names = {
-            field: str(mauza[field]).strip().lower()
-            for field in cls.MAUZA_FIELDS
-        }
-        return GeoLandRecord.objects.annotate(
-            _normalized_district=Lower(Trim("district")),
-            _normalized_tehsil=Lower(Trim("tehsil")),
-            _normalized_mauza=Lower(Trim("mouza")),
-        ).filter(
-            _normalized_district=normalized_names["district"],
-            _normalized_tehsil=normalized_names["tehsil"],
-            _normalized_mauza=normalized_names["mauza"],
-        )
+        # The imported table stores the GIS mauza ID in its "MauzaId" column.
+        # Never fall back to names: similar names can belong to different mauzas.
+        return GeoLandRecord.objects.filter(mauza_id=mauza["mauza_id"])
 
     @staticmethod
     def respond(message, data, code=status.HTTP_200_OK):
