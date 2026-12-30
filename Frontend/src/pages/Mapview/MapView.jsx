@@ -2435,8 +2435,15 @@ export default function MapView({
 
     const features = Array.isArray(current?.features) ? current.features : [];
 
-    const matched = features.find((feat) => {
+    const isMultipleKhasra = Array.isArray(selectedFeatureNumber?.khasraNos);
+    const matchedFeatures = features.filter((feat) => {
       const p = feat?.properties || {};
+      if (isMultipleKhasra) {
+        if (selectedFeatureNumber.mauzaKey && String(p._mauza_selection_key ?? "") !== String(selectedFeatureNumber.mauzaKey)) return false;
+        const square = getMurabbaNumber(p) ?? p.square ?? p.square_no ?? p.sq ?? p.SQ;
+        if (selectedFeatureNumber.murabbaNo !== null && String(square) !== String(selectedFeatureNumber.murabbaNo)) return false;
+        return selectedFeatureNumber.khasraNos.includes(String(getKhasraNumber(p)));
+      }
 
       if (
         typeof selectedFeatureNumber === "object" &&
@@ -2500,8 +2507,9 @@ export default function MapView({
       return String(cand) === String(selectedFeatureNumber);
     });
 
-    if (matched) {
-      const selectedGeo = { type: "FeatureCollection", features: [matched] };
+    const chosenFeatures = isMultipleKhasra ? matchedFeatures : matchedFeatures.slice(0, 1);
+    if (chosenFeatures.length) {
+      const selectedGeo = { type: "FeatureCollection", features: chosenFeatures };
 
       try {
         currentGeojson.current["selected-area"] = selectedGeo;
@@ -2512,6 +2520,13 @@ export default function MapView({
       } catch (e) {
         console.warn("Could not highlight selected parcel", e);
       }
+    } else {
+      try {
+        ensureSelectedLayers(map);
+        map.getSource(SELECTED_SOURCE)?.setData(emptyFeatureCollection());
+        delete currentGeojson.current["selected-area"];
+        lastSyncedSelectionRef.current = "";
+      } catch (e) { console.warn("Could not clear unmatched selection", e); }
     }
   }, [
     selectedFeatureNumber,

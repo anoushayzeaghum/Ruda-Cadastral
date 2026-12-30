@@ -548,6 +548,7 @@ export const getKhasraNumber = (props = {}) => {
     props.khasra ??
     props.khasra_no ??
     props.khasra_id ??
+    props.join_shp ??
     null
   );
 };

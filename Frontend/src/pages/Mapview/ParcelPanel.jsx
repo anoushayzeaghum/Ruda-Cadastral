@@ -241,7 +241,7 @@ export default function ParcelPanel({
   if (!isOpen) return null;
 
   return (
-    <div className="absolute right-1 sm:right-3 top-16 sm:top-60 z-20 w-[calc(100vw-60px)] xs:w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-130px)] sm:max-h-[calc(100vh-170px)]">
+    <div className={`absolute right-1 sm:right-3 top-16 sm:top-60 z-20 w-[calc(100vw-16px)] max-w-[calc(100vw-16px)] ${activeTab === "ownership" ? "sm:w-[min(52rem,calc(100vw-2rem))]" : "sm:w-96"} bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden flex flex-col min-h-0 max-h-[calc(100vh-5rem)] sm:max-h-[calc(100vh-16rem)]`}>
       <div className="border-b border-slate-200">
         <div className="flex items-center justify-between gap-2 bg-[#0f3d2e] px-3 py-2.5">
           <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-white min-w-0">
@@ -323,7 +323,7 @@ export default function ParcelPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 space-y-4">
         {activeTab === "parcelInfo" && (
           <>
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
@@ -730,9 +730,9 @@ function LegacyOwnershipDetails({ parcel, verificationStatus, boundaryStatus }) 
             <strong className="text-green-700">{result.owner_count ?? owners.length} ownership IDs · {owners.length} records</strong>
           </div>
           {owners.length ? (
-            <div className="max-w-full overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table, scroll horizontally to see all columns">
+            <div className="w-full min-w-0 max-w-full max-h-[min(55vh,30rem)] overflow-auto overscroll-contain rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table, scroll horizontally to see all columns">
               <table className="w-full min-w-[720px] text-left text-xs">
-                <thead className="bg-slate-100 text-slate-700">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
                   <tr>
                     {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "K-M-Sq.Ft", "Mobile No.", "CNIC No."].map(label => (
                       <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>
@@ -757,6 +757,7 @@ function LegacyOwnershipDetails({ parcel, verificationStatus, boundaryStatus }) 
           ) : <p className="text-xs text-slate-600">No ownership entries returned.</p>}
           <p className="text-[11px] text-slate-500">K-M-Sq.Ft shows three complete area equivalents: total Kanal – total Marla – total square feet. Example: 450 acres = 3600-72000-19602000. A source value of 0 correctly converts to 00-00-00; missing values display N/A. The CSV also includes each unit in a separate column.</p>
           <p className="text-[11px] text-slate-500">Scroll horizontally to view all columns</p>
+          <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"><summary className="cursor-pointer font-semibold text-slate-700">View complete source records</summary><div className="mt-2 max-h-64 overflow-auto" tabIndex={0} role="region" aria-label="Complete ownership records"><pre className="min-w-max whitespace-pre text-xs">{JSON.stringify(owners, null, 2)}</pre></div></details>
           <p className="text-[11px] text-slate-500">Owner names are reported by the land-record service and are not independently verified identities.</p>
         </>
       )}
@@ -822,8 +823,8 @@ function GeoOwnershipDetails({ parcel }) {
          <p role="status">Ownership record unavailable for this Khasra.</p> :
        !parsed.valid ? <div className="text-xs space-y-2"><p role="status">This ownership text could not be reliably separated into columns. Original text is shown for review.</p><pre className="whitespace-pre-wrap break-words">{result.ownership_text}</pre></div> :
        <><p className="text-xs text-slate-600">{parsed.rows.length} source entries</p>
-         <div className="max-w-full overflow-x-auto rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table; scroll horizontally">
-          <table className="w-full min-w-[720px] text-left text-xs"><thead className="bg-slate-100 text-slate-700"><tr>
+         <div className="w-full min-w-0 max-w-full max-h-[min(55vh,30rem)] overflow-auto overscroll-contain rounded-xl border border-slate-200" tabIndex={0} role="region" aria-label="Ownership table; scroll horizontally">
+          <table className="w-full min-w-[720px] text-left text-xs"><thead className="sticky top-0 z-10 bg-slate-100 text-slate-700"><tr>
            {["Khasra No.", "Khewat No.", "Owner Name", "Person Area", "Mobile No.", "CNIC No."].map(label => <th key={label} scope="col" className="px-3 py-2 whitespace-nowrap">{label}</th>)}
           </tr></thead><tbody className="divide-y divide-slate-200">
           {parsed.rows.map((row, index) => <tr key={index} className="hover:bg-slate-50 align-top">
@@ -834,7 +835,7 @@ function GeoOwnershipDetails({ parcel }) {
             <td className="px-3 py-2 whitespace-nowrap">{display(row.mobile)}</td>
             <td className="px-3 py-2 whitespace-nowrap">{display(row.nic)}</td>
           </tr>)}
-          </tbody></table></div><p className="text-[11px] text-slate-500">Areas and owner names are shown as supplied; ownership relationships require source verification.</p></>}
+          </tbody></table></div><details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"><summary className="cursor-pointer font-semibold text-slate-700">View complete source record</summary><div className="mt-2 max-h-64 overflow-auto" tabIndex={0} role="region" aria-label="Complete source ownership record"><pre dir="auto" className="min-w-max whitespace-pre text-xs">{result.ownership_text}</pre></div></details><p className="text-[11px] text-slate-500">Areas and owner names are shown as supplied; ownership relationships require source verification.</p></>}
     </section>
   );
 }
