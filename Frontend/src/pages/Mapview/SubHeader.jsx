@@ -12,6 +12,8 @@ export default function SubHeader({
   selectedMurabbaNumber = "",
   onMurabbaNumberChange = () => {},
   khasraOptions = [],
+  selectedKhasraNumbers = [],
+  onKhasraNumbersChange = () => {},
   parcelLookupMauzaKey = "",
   onParcelLookupMauzaChange = () => {},
 }) {
@@ -28,13 +30,7 @@ export default function SubHeader({
     ? filters.selectedTehsil
     : [];
 
-  const selectedTehsilLookup = buildSelectedTehsilLookup(
-    tehsils,
-    selectedTehsil,
-  );
-  const mauzas = rawMauzas.filter((mauza) =>
-    mauzaBelongsToSelectedTehsil(mauza, selectedTehsilLookup),
-  );
+  const mauzas = rawMauzas;
 
   const selectedMauza = Array.isArray(filters.selectedMauza)
     ? filters.selectedMauza
@@ -112,7 +108,7 @@ export default function SubHeader({
             }))}
             selectedValues={selectedTehsil}
             onToggle={filters.handleTehsilChange}
-            disabled={!selectedDistrict.length || filters.loading?.tehsils}
+            disabled={filters.loading?.tehsils}
           />
         </FilterCard>
 
@@ -130,11 +126,11 @@ export default function SubHeader({
           <MultiSelectDropdown
             options={mauzas.map((m) => ({
               value: String(getMauzaOptionId(m)),
-              label: getMauzaOptionLabel(m),
+              label: [getMauzaOptionLabel(m), m.tehsil || m.tehsil_name, m.district || m.district_name].filter(Boolean).join(" · "),
             }))}
             selectedValues={selectedMauza}
             onToggle={filters.handleMauzaChange}
-            disabled={!selectedTehsil.length || filters.loading?.mauzas}
+            disabled={filters.loading?.mauzas}
           />
         </FilterCard>
 
@@ -157,7 +153,7 @@ export default function SubHeader({
         {showStandardParcelDropdown && (
           <FilterCard
             label={parcelDropdownMeta.label}
-            value={selectedParcelNumber || selectedLookupMauzaLabel || "Select"}
+            value={viewBy === "khasra" && selectedKhasraNumbers.length ? `${selectedKhasraNumbers.length} selected` : selectedParcelNumber || selectedLookupMauzaLabel || "Select"}
           >
             <CascadingParcelSelect
               mauzaOptions={selectedMauzaOptions}
@@ -168,6 +164,9 @@ export default function SubHeader({
               onParcelChange={onParcelNumberChange}
               parcelPlaceholder={parcelDropdownMeta.placeholder}
               requireMauzaSelection={selectedMauza.length > 1}
+              multiParcel={viewBy === "khasra"}
+              selectedParcelValues={selectedKhasraNumbers}
+              onParcelValuesChange={onKhasraNumbersChange}
             />
           </FilterCard>
         )}
@@ -176,6 +175,7 @@ export default function SubHeader({
           <FilterCard
             label="Khasra No"
             value={
+              (selectedKhasraNumbers.length ? `${selectedKhasraNumbers.length} selected` : "") ||
               selectedParcelNumber ||
               selectedMurabbaNumber ||
               selectedLookupMauzaLabel ||
@@ -195,6 +195,9 @@ export default function SubHeader({
               parcelPlaceholder="Search Khasra No..."
               requireMauzaSelection={selectedMauza.length > 1}
               requireMurabbaSelection
+              multiParcel
+              selectedParcelValues={selectedKhasraNumbers}
+              onParcelValuesChange={onKhasraNumbersChange}
             />
           </FilterCard>
         )}
@@ -327,6 +330,7 @@ function getMultiValueDisplay({
 
 function MultiSelectDropdown({ options, selectedValues, onToggle, disabled }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const containerRef = useRef(null);
   const dropdownRef = useRef(null);
   const [dropPos, setDropPos] = useState(null);
@@ -396,9 +400,10 @@ function MultiSelectDropdown({ options, selectedValues, onToggle, disabled }) {
             }}
             className="overflow-hidden rounded-md border border-gray-200 bg-white shadow-xl"
           >
+            <div className="p-2 border-b border-gray-100"><input type="search" aria-label="Search options" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search..." className="w-full rounded border border-gray-300 px-2 py-1 text-xs" /></div>
             <div className="max-h-[240px] overflow-y-auto p-1.5">
-              {options.length ? (
-                options.map((option) => {
+              {options.filter(option => String(option.label || "").toLowerCase().includes(query.toLowerCase())).length ? (
+                options.filter(option => String(option.label || "").toLowerCase().includes(query.toLowerCase())).map((option) => {
                   const checked = safeSelectedValues.includes(
                     String(option.value),
                   );
@@ -445,6 +450,9 @@ function CascadingParcelSelect({
   parcelPlaceholder = "Search Parcel No...",
   requireMauzaSelection = false,
   requireMurabbaSelection = false,
+  multiParcel = false,
+  selectedParcelValues = [],
+  onParcelValuesChange = () => {},
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -556,6 +564,10 @@ function CascadingParcelSelect({
       return;
     }
 
+    if (multiParcel) {
+      onParcelValuesChange(selectedParcelValues.includes(normalizedValue) ? selectedParcelValues.filter(v => v !== normalizedValue) : [...selectedParcelValues, normalizedValue]);
+      return;
+    }
     onParcelChange(normalizedValue);
     setOpen(false);
     setQuery("");
@@ -665,7 +677,7 @@ function CascadingParcelSelect({
               {filteredOptions.length ? (
                 filteredOptions.map((option) => {
                   const isSelected =
-                    String(option.value) === String(selectedValue);
+                    stage === "parcel" && multiParcel ? selectedParcelValues.includes(String(option.value)) : String(option.value) === String(selectedValue);
 
                   return (
                     <button
@@ -678,7 +690,7 @@ function CascadingParcelSelect({
                           : "text-gray-700"
                       }`}
                     >
-                      {option.label}
+                      {stage === "parcel" && multiParcel ? `${isSelected ? "☑" : "☐"} ` : ""}{option.label}
                     </button>
                   );
                 })

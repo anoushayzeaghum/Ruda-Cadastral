@@ -1,4 +1,5 @@
 import { useOutletContext } from "react-router-dom";
+import axios from "axios";
 import React, {
   useContext,
   useState,
@@ -52,6 +53,7 @@ const getMurabbaNumber = (props = {}) => {
     props.murabba ??
     props.murabba_no ??
     props.murabba_id ??
+    props.square ?? props.square_no ?? props.sq ?? props.SQ ??
     null
   );
 };
@@ -114,11 +116,15 @@ const getMauzaNameValue = (mauza = {}) =>
 const getMauzaSelectionKey = (mauza = {}) =>
   getMauzaNameValue(mauza).toLowerCase() || String(getMauzaId(mauza));
 
-const decorateMauzaOptions = (items = []) =>
-  (Array.isArray(items) ? items : []).map((mauza) => ({
-    ...mauza,
-    _selectionKey: getMauzaSelectionKey(mauza),
-  }));
+const decorateMauzaOptions = (items = []) => {
+  const list = Array.isArray(items) ? items : [];
+  const counts = new Map();
+  list.forEach(item => { const key = getMauzaSelectionKey(item); counts.set(key, (counts.get(key) || 0) + 1); });
+  return list.map(mauza => {
+    const nameKey = getMauzaSelectionKey(mauza);
+    return { ...mauza, _selectionKey: counts.get(nameKey) > 1 ? `${nameKey}::${getMauzaId(mauza)}` : nameKey };
+  });
+};
 
 const getFeatureSelectionKey = (feature = {}) => {
   const props = feature?.properties || {};
@@ -231,12 +237,36 @@ export default function MapPage() {
   const [basemap, setBasemap] = useState("Streets");
 
   const [selectedParcelNumber, setSelectedParcelNumber] = useState("");
+  const [selectedKhasraNumbers, setSelectedKhasraNumbers] = useState([]);
+  const [globalMauzas, setGlobalMauzas] = useState(null);
+  const [globalTehsils, setGlobalTehsils] = useState(null);
+  const [globalMauzasLoading, setGlobalMauzasLoading] = useState(false);
   const [selectedMurabbaNumber, setSelectedMurabbaNumber] = useState("");
   const [loadedParcelsGeojson, setLoadedParcelsGeojson] = useState(null);
   const [unverifiedMauzas, setUnverifiedMauzas] = useState([]);
   const [unverifiedMauzasLoading, setUnverifiedMauzasLoading] = useState(false);
   const [selectedMauzaKeys, setSelectedMauzaKeys] = useState([]);
   const [parcelLookupMauzaKey, setParcelLookupMauzaKey] = useState("");
+
+  // Load the verified index without a district/tehsil filter. The backend's
+  // light response excludes geometry and provides the same IDs used for loading.
+  useEffect(() => {
+    const controller = new AbortController();
+    const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api").replace(/\/$/, "");
+    setGlobalMauzasLoading(true);
+    axios.get(`${base}/mauza/`, { params: { light: 1 }, signal: controller.signal })
+      .then(({ data }) => {
+        const raw = data?.data || data?.results || data;
+        const items = raw?.type === "FeatureCollection" ? geoJSONMauzasToOptions(raw) : Array.isArray(raw) ? raw : [];
+        setGlobalMauzas(items);
+      })
+      .catch((err) => { if (!controller.signal.aborted) { console.error("Unable to load all Mauzas", err); setGlobalMauzas(null); } })
+      .finally(() => { if (!controller.signal.aborted) setGlobalMauzasLoading(false); });
+    axios.get(`${base}/tehsil/`, { signal: controller.signal })
+      .then(({ data }) => { const raw = data?.data || data?.results || data; if (Array.isArray(raw)) setGlobalTehsils(raw.map(item => item?.properties ? { ...item.properties, id: item.properties.id ?? item.id } : item)); else if (Array.isArray(raw?.features)) setGlobalTehsils(raw.features.map(item => ({ ...item.properties, id: item.properties?.id ?? item.id }))); })
+      .catch((err) => { if (!controller.signal.aborted) console.error("Unable to load all Tehsils", err); });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (boundaryStatus === "verified" || unverifiedMauzas.length) return;
@@ -268,8 +298,8 @@ export default function MapPage() {
   }, [boundaryStatus, unverifiedMauzas.length]);
 
   const verifiedMauzaOptions = useMemo(
-    () => decorateMauzaOptions(filters?.mauzas),
-    [filters?.mauzas],
+    () => decorateMauzaOptions(globalMauzas ?? filters?.mauzas),
+    [globalMauzas, filters?.mauzas],
   );
   const unverifiedMauzaOptions = useMemo(
     () => decorateMauzaOptions(unverifiedMauzas),
@@ -362,6 +392,7 @@ export default function MapPage() {
 
       setParcelLookupMauzaKey("");
       setSelectedParcelNumber("");
+      setSelectedKhasraNumbers([]);
       setSelectedMurabbaNumber("");
     },
     [activeMauzaOptions, filters, selectedMauzaKeys],
@@ -373,6 +404,7 @@ export default function MapPage() {
     return {
       ...filters,
       mauzas: activeMauzaOptions,
+      tehsils: globalTehsils ?? filters.tehsils,
       selectedMauza: selectedMauzaKeys,
       selectedMauzaDetails: activeSelectedMauzaDetails,
       selectedMauzaOptions: activeSelectedMauzaDetails,
@@ -382,7 +414,7 @@ export default function MapPage() {
         mauzas:
           boundaryStatus === "unverified"
             ? unverifiedMauzasLoading
-            : filters.loading?.mauzas,
+            : globalMauzasLoading,
       },
     };
   }, [
@@ -393,6 +425,7 @@ export default function MapPage() {
     handleMauzaToggle,
     boundaryStatus,
     unverifiedMauzasLoading,
+    globalMauzasLoading, globalTehsils,
   ]);
 
   const parcelLookupMauza = useMemo(
@@ -456,12 +489,14 @@ export default function MapPage() {
     if (!Array.isArray(features) || !features.length) return false;
 
     return features.some(
-      (f) => String(getLandType(f?.properties || {})) === "MU",
+      (f) => String(getLandType(f?.properties || {})).toUpperCase() === "MU" ||
+        [f?.properties?.square, f?.properties?.square_no, f?.properties?.sq, f?.properties?.SQ].some(v => v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "0"),
     );
   }, [loadedParcelsGeojson, filters?.viewBy]);
 
   useEffect(() => {
     setSelectedParcelNumber("");
+    setSelectedKhasraNumbers([]);
     setSelectedMurabbaNumber("");
     setSelectedParcel(null);
     setParcelPanelOpen(false);
@@ -733,6 +768,9 @@ export default function MapPage() {
   }, [selectedMauzaKey, filters?.viewBy]);
 
   const selectedFeatureNumber = useMemo(() => {
+    if (filters?.viewBy === "khasra" && selectedKhasraNumbers.length) {
+      return { mauzaKey: activeSelectedMauzaDetails.length > 1 ? parcelLookupMauzaKey : "", murabbaNo: isMurabbaBasedKhasra ? String(selectedMurabbaNumber) : null, khasraNos: selectedKhasraNumbers };
+    }
     if (filters?.viewBy === "khasra" && isMurabbaBasedKhasra) {
       if (!selectedMurabbaNumber || !selectedParcelNumber) return "";
       return {
@@ -754,6 +792,7 @@ export default function MapPage() {
     isMurabbaBasedKhasra,
     selectedMurabbaNumber,
     selectedParcelNumber,
+    selectedKhasraNumbers,
     activeSelectedMauzaDetails.length,
     parcelLookupMauzaKey,
   ]);
@@ -761,6 +800,7 @@ export default function MapPage() {
   const handleParcelSelect = useCallback(
     (feature) => {
       setSelectedParcel(feature);
+      setSelectedKhasraNumbers([]);
 
       const props = feature?.properties || {};
       const khasraNo = getKhasraNumber(props);
@@ -940,11 +980,15 @@ export default function MapPage() {
             onMurabbaNumberChange={(val) => {
               setSelectedMurabbaNumber(val);
               setSelectedParcelNumber("");
+              setSelectedKhasraNumbers([]);
             }}
             khasraOptions={khasraOptions}
+            selectedKhasraNumbers={selectedKhasraNumbers}
+            onKhasraNumbersChange={(values) => { setSelectedParcelNumber(""); setSelectedKhasraNumbers(values); }}
             parcelLookupMauzaKey={parcelLookupMauzaKey}
             onParcelLookupMauzaChange={(value) => {
               setParcelLookupMauzaKey(value);
+              setSelectedKhasraNumbers([]);
               setSelectedParcelNumber("");
               setSelectedMurabbaNumber("");
             }}
