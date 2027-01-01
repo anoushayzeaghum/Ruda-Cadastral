@@ -1730,7 +1730,6 @@ class PHSPPPSchemeSerializer(GeoFeatureModelSerializer):
             "scheme_nam",
             "area_225a",
             "ruda_st",
-            "area",
             "geom",
         )
 
