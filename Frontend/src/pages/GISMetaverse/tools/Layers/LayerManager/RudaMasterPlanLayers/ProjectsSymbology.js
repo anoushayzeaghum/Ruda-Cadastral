@@ -15,6 +15,33 @@ const PROJECT_COLORS = [
   "#c2410c", "#1d4ed8", "#15803d", "#9333ea", "#ca8a04", "#db2777",
 ];
 
+const PROJECT_TYPE_ORDER = [
+  "ruda",
+  "joint venture",
+  "road",
+  "rtw",
+  "river channel",
+  "indigenous project",
+];
+
+const PROJECT_TYPE_COLORS = {
+  ruda: "#f8f8f8",
+  "joint venture": "#fadcf0",
+  road: "#ef4444",
+  rtw: "#5a9dea",
+  "river channel": "#b8d8f5",
+  "indigenous project": "#fff176",
+};
+
+const PROJECT_TYPE_OUTLINE_COLORS = {
+  ruda: "#965b64",
+  "joint venture": "#bd2188",
+  road: "#de8987",
+  rtw: "#94b1df",
+  "river channel": "#bdc5cb",
+  "indigenous project": "#8d6e3f",
+};
+
 export const projectCategoryValue = (value) => {
   const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
   return cleaned ? cleaned.toLocaleLowerCase("en") : PROJECT_CATEGORY_UNSPECIFIED;
@@ -63,8 +90,18 @@ export const getProjectCategories = (geojson, field) => {
     if (!counts.has(value)) counts.set(value, { value, label, ids: new Set() });
     counts.get(value).ids.add(id == null ? `index-${counts.get(value).ids.size}` : String(id));
   }
+  const typeOrder = field === "type"
+    ? new Map(PROJECT_TYPE_ORDER.map((value, index) => [value, index]))
+    : null;
   return Array.from(counts.values())
-    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }))
+    .sort((a, b) => {
+      if (typeOrder) {
+        const aOrder = typeOrder.get(a.value) ?? Infinity;
+        const bOrder = typeOrder.get(b.value) ?? Infinity;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+      }
+      return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+    })
     .map(({ value, label, ids }) => ({ value, label, count: ids.size }));
 };
 
@@ -86,16 +123,35 @@ const extraCategoryHex = (index) => {
     .toString(16).padStart(2, "0")).join("")}`;
 };
 
-export const defaultProjectColors = (categories) =>
+export const defaultProjectColors = (categories, field = "phase") =>
   categories.reduce((result, category, i) => {
-    result[category.value] = PROJECT_COLORS[i] || extraCategoryHex(i);
+    result[category.value] = field === "type" && PROJECT_TYPE_COLORS[category.value]
+      ? PROJECT_TYPE_COLORS[category.value]
+      : PROJECT_COLORS[i] || extraCategoryHex(i);
     return result;
   }, {});
+
+export const projectCategoryOutlineColor = (field, value, color) =>
+  field === "type" && color === PROJECT_TYPE_COLORS[value]
+    ? PROJECT_TYPE_OUTLINE_COLORS[value] || color
+    : color;
 
 export const projectColorExpression = (style) => {
   const field = style?.field === "type" ? "type" : "phase";
   const colors = style?.[field] || {};
   const matches = Object.entries(colors).flatMap(([value, color]) => [value, color]);
+  return matches.length
+    ? ["match", ["get", PROJECT_CATEGORY_FIELDS[field]], ...matches, "#64748b"]
+    : "#64748b";
+};
+
+export const projectOutlineColorExpression = (style) => {
+  const field = style?.field === "type" ? "type" : "phase";
+  const colors = style?.[field] || {};
+  const matches = Object.entries(colors).flatMap(([value, color]) => [
+    value,
+    projectCategoryOutlineColor(field, value, color),
+  ]);
   return matches.length
     ? ["match", ["get", PROJECT_CATEGORY_FIELDS[field]], ...matches, "#64748b"]
     : "#64748b";
