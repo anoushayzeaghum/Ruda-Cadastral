@@ -118,12 +118,21 @@ const getMauzaSelectionKey = (mauza = {}) =>
 
 const decorateMauzaOptions = (items = []) => {
   const list = Array.isArray(items) ? items : [];
-  const counts = new Map();
-  list.forEach(item => { const key = getMauzaSelectionKey(item); counts.set(key, (counts.get(key) || 0) + 1); });
-  return list.map(mauza => {
-    const nameKey = getMauzaSelectionKey(mauza);
-    return { ...mauza, _selectionKey: counts.get(nameKey) > 1 ? `${nameKey}::${getMauzaId(mauza)}` : nameKey };
+  const unique = new Map();
+
+  list.forEach((mauza) => {
+    const id = String(getMauzaId(mauza));
+    if (!id) return;
+
+    if (!unique.has(id)) {
+      unique.set(id, mauza);
+    }
   });
+
+  return [...unique.values()].map((mauza) => ({
+    ...mauza,
+    _selectionKey: String(getMauzaId(mauza)),
+  }));
 };
 
 const getFeatureSelectionKey = (feature = {}) => {
@@ -404,7 +413,7 @@ export default function MapPage() {
     return {
       ...filters,
       mauzas: activeMauzaOptions,
-      tehsils: globalTehsils ?? filters.tehsils,
+      tehsils: filters.tehsils,
       selectedMauza: selectedMauzaKeys,
       selectedMauzaDetails: activeSelectedMauzaDetails,
       selectedMauzaOptions: activeSelectedMauzaDetails,

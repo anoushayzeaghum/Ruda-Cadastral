@@ -1080,3 +1080,15 @@ export const getOwnershipPolygonDetail = async ({ mauzaId, recordId, signal }) =
   }
   return data;
 };
+
+
+export const getRudaMauzaList = async (tehsil_id) => {
+  const params = {};
+
+  if (tehsil_id) {
+    params.tehsil_id = tehsil_id;
+  }
+
+  const res = await API.get("/rudamauza/", { params });
+  return normalizeData(res);
+};

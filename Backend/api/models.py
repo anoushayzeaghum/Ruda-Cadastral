@@ -2517,12 +2517,6 @@ class PHSPPPScheme(models.Model):
         blank=True,
     )
 
-    area = models.FloatField(
-        db_column="area",
-        null=True,
-        blank=True,
-    )
-
     geom = gis_models.MultiPolygonField(
         db_column="geom",
         srid=4326,
