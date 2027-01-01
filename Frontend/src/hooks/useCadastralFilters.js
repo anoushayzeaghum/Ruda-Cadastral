@@ -3,7 +3,8 @@ import {
   getDistricts,
   getTehsils,
   getMauzas,
-   getMauzaList,
+  //  getMauzaList,
+    getRudaMauzaList,
 } from "../services/api";
 
 const sortByLabel = (items, key) =>
@@ -128,57 +129,67 @@ useEffect(() => {
     };
   }, [selectedDistrict]);
 
-  useEffect(() => {
-    if (!selectedTehsil.length) return undefined;
+  
+useEffect(() => {
+  if (!selectedTehsil.length) {
+    setMauzas([]);
+    return undefined;
+  }
 
-    let ignore = false;
+  let ignore = false;
 
-    const loadMauzas = async () => {
-      setLoading((prev) => ({ ...prev, mauzas: true }));
-      setErrorMessage("");
+  const loadMauzas = async () => {
+    setLoading((prev) => ({ ...prev, mauzas: true }));
+    setErrorMessage("");
 
-      try {
-        const responses = await Promise.all(
-          selectedTehsil.map((tehsil) => getMauzaList(tehsil)),
-        );
+    try {
+      const responses = await Promise.all(
+        selectedTehsil.map((tehsil) => getRudaMauzaList(tehsil))
+      );
 
-        const allFeatures = responses.flatMap((fc) => fc.features);
+      const allFeatures = responses.flatMap(
+        (fc) => fc?.features ?? []
+      );
 
-        const data = allFeatures.map((f) => ({
-          id: f.id,
-          mauza_id: f.id, // or f.properties.mauza_id if exists
-          geometry: f.geometry,
-          ...f.properties,
-        }));
+      const data = allFeatures.map((f) => ({
+        id: f.id,
+        mauza_id: f.id,
+        geometry: f.geometry,
+        ...f.properties,
+      }));
 
-        const unique = dedupeBy(data, "mauza_id");
+      // Remove duplicate Mauza IDs
+      const unique = dedupeBy(data, "mauza_id");
 
-        // Filter mauzas to only those belonging to the currently selected district(s)
-        const filtered = unique.filter((m) =>
-          selectedDistrict.includes(String(m.dist_id ?? m.district_id ?? ""))
-        );
+      // Keep only records belonging to selected Tehsils
+      const filtered = unique.filter((m) =>
+        selectedTehsil.includes(String(m.tehsil_id))
+      );
 
-        if (!ignore) {
-          setMauzas(sortByLabel(filtered.length ? filtered : unique, "mauza"));
-        }
-      } catch {
-        if (!ignore) {
-          setMauzas([]);
-          setErrorMessage("Unable to load mauzas for the selected tehsil.");
-        }
-      } finally {
-        if (!ignore) {
-          setLoading((prev) => ({ ...prev, mauzas: false }));
-        }
+      if (!ignore) {
+        setMauzas(sortByLabel(filtered, "mauza"));
       }
-    };
+    } catch (err) {
+      console.error("Ruda Mauza API Error:", err);
 
-    loadMauzas();
+      if (!ignore) {
+        setMauzas([]);
+        setErrorMessage("Unable to load Mauzas for selected Tehsil.");
+      }
+    } finally {
+      if (!ignore) {
+        setLoading((prev) => ({ ...prev, mauzas: false }));
+      }
+    }
+  };
 
-    return () => {
-      ignore = true;
-    };
-  }, [selectedTehsil]);
+  loadMauzas();
+
+  return () => {
+    ignore = true;
+  };
+}, [selectedTehsil]);
+
 
 
   const selectedDistrictPrimary = selectedDistrict[0] ?? "";
