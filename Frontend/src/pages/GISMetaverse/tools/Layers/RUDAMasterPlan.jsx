@@ -22,7 +22,9 @@ import {
   getProjectCategories,
   projectCategoryValue,
   projectColorExpression,
+  projectOutlineColorExpression,
   projectFeatureProperties,
+  projectCategoryOutlineColor,
 } from "./LayerManager/RudaMasterPlanLayers/ProjectsSymbology";
 
 import {
@@ -398,12 +400,12 @@ const RUDA_MASTER_PLAN_LAYER_CONFIG = {
       "fill-opacity": 0.33 * opacity,
     }),
     getOutlinePaint: (style, opacity) => ({
-      "line-color": projectColorExpression(style),
+      "line-color": projectOutlineColorExpression(style),
       "line-opacity": opacity,
       "line-width": 2,
     }),
     getLinePaint: (style, opacity) => ({
-      "line-color": projectColorExpression(style),
+      "line-color": projectOutlineColorExpression(style),
       "line-opacity": opacity,
       "line-width": 2,
     }),
@@ -1338,8 +1340,8 @@ export default function RUDAMasterPlan({ map, permissionRootKey = null }) {
           const oldProjectStyle = categorizedColorsRef.current.allProjects || {};
           const merged = {
             field: oldProjectStyle.field === "type" ? "type" : "phase",
-            phase: { ...defaultProjectColors(categories.phase), ...(oldProjectStyle.phase || {}) },
-            type: { ...defaultProjectColors(categories.type), ...(oldProjectStyle.type || {}) },
+            phase: { ...defaultProjectColors(categories.phase, "phase"), ...(oldProjectStyle.phase || {}) },
+            type: { ...defaultProjectColors(categories.type, "type"), ...(oldProjectStyle.type || {}) },
           };
           const nextColors = { ...categorizedColorsRef.current, allProjects: merged };
           categorizedColorsRef.current = nextColors;
@@ -1974,21 +1976,34 @@ function LayerDetails({
           </label>
           {isVisible && (
             <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
-              {projectCategories.length ? projectCategories.map((category) => (
-                <label key={category.value} className="flex items-center gap-2 py-0.5">
-                  <input
-                    type="color"
-                    value={projectColors[category.value]?.startsWith("#")
-                      ? projectColors[category.value] : "#64748b"}
-                    onChange={(event) => onProjectCategoryColorChange(category.value, event.target.value)}
-                    title={`Change color: ${category.label}`}
-                    aria-label={`Change color for ${category.label}`}
-                    className="h-5 w-6 shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0"
-                  />
-                  <span className="min-w-0 flex-1 break-words text-white/85">{category.label}</span>
-                  <span className="text-white/50">{category.count}</span>
-                </label>
-              )) : (
+              {projectCategories.length ? projectCategories.map((category) => {
+                const color = projectColors[category.value]?.startsWith("#")
+                  ? projectColors[category.value] : "#64748b";
+                const outlineColor = projectCategoryOutlineColor(
+                  projectClassification,
+                  category.value,
+                  color,
+                );
+                return (
+                  <label key={category.value} className="flex items-center gap-2 py-0.5">
+                    <span
+                      className="relative h-3 w-5 shrink-0 overflow-hidden rounded-sm border"
+                      style={{ backgroundColor: color, borderColor: outlineColor }}
+                    >
+                      <input
+                        type="color"
+                        value={color}
+                        onChange={(event) => onProjectCategoryColorChange(category.value, event.target.value)}
+                        title={`Change color: ${category.label}`}
+                        aria-label={`Change color for ${category.label}`}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1 break-words text-white/85">{category.label}</span>
+                    <span className="text-white/50">{category.count}</span>
+                  </label>
+                );
+              }) : (
                 <span className="text-white/60">
                   {meta.status === "Error" ? "Unable to load project boundaries" :
                    meta.status === "Loading" ? "Loading project categories…" :
